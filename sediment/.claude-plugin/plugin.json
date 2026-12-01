@@ -11,7 +11,7 @@
   "license": "Apache-2.0",
   "keywords": ["sediment", "html", "shelf", "mcp"],
   "icon": "./assets/icon.png",
-  "documentationUrl": "https://unfussy.software/sediment/docs/working-with-agents",
+  "documentationUrl": "https://unfussy.software/sediment/docs/basics#working-with-agents",
   "supportUrl": "https://github.com/unfussy-software/sediment-plugin/issues",
   "privacyPolicyUrl": "https://unfussy.software/sediment/privacy"
 }
