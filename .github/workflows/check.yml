@@ -17,6 +17,16 @@ jobs:
       - name: Check the plugins, manifests and marketplaces
         run: python3 scripts/check.py
 
+  kit:
+    name: Kit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The kit's own tests
+        run: python3 -m unittest discover kit/tests -v
+      - name: Every integration that declares a test
+        run: kit/check-integration --all
+
   promote:
     name: Promote from dev
     # main is what Claude Desktop, Claude Code, ChatGPT and Codex install, so

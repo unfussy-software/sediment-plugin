@@ -68,9 +68,14 @@ Two tiers:
 - **Community** integrations are their maintainers', checked on each change
   and marked unmaintained when they fall behind.
 
+[CONTRIBUTING.md](CONTRIBUTING.md) shows you how to build one: the rules,
+the template in `template/`, and the kit in `kit/`, which checks your
+integration without Sediment installed.
+
 Open pull requests against **`dev`**. `main` is what the apps install, so it
 takes changes from `dev` alone, when a maintainer promotes them.
-`python3 scripts/check.py` runs the same checks CI does.
+`python3 scripts/check.py` and `kit/check-integration --all` run the same
+checks CI does.
 
 ## License
 

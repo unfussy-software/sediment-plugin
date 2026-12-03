@@ -37,6 +37,7 @@ it. `scripts/check.py` checks every manifest against
 | `maintainer` | A name and a GitHub login. |
 | `contract` | The version of Sediment's integration contract it was built against. |
 | `harnesses` | One entry for each app it works in. |
+| `test` | Optional. The integration's own test, which the kit runs. Below. |
 
 Each harness entry:
 
@@ -47,6 +48,27 @@ Each harness entry:
 | `tested_version` | The app's version it was last tried on, or `null` when the app shows none. |
 | `tested_on` | The date it was last tried, `YYYY-MM-DD`. |
 | `install` | The exact steps or command that install it, through the app's own way of installing. |
+
+## The test
+
+`test` says how to run the integration's own test. The kit,
+`kit/check-integration`, runs it once per scenario, with a fake `sediment`
+first on `PATH`, and checks every call it makes against the rules in
+[CONTRIBUTING.md](../CONTRIBUTING.md). CI does the same for every folder that
+declares one.
+
+```json
+"test": { "command": "python3 test.py", "cwd": "." }
+```
+
+| Key | What it says |
+|---|---|
+| `command` | A shell command. It exits 0 when the integration behaved as it should. |
+| `cwd` | Where the command runs, relative to the integration's folder. `.` when left out. |
+| `opens_sediment` | `true` only when the integration opens Sediment on purpose, because the person asked it to. Its calls may then leave out `--no-launch`. `false` when left out. |
+
+An integration without `test` is checked by `scripts/check.py` alone, and the
+kit says so.
 
 ## Levels
 
