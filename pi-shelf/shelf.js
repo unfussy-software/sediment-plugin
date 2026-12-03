@@ -125,5 +125,5 @@ export async function read(run, row) {
 
 /** What goes in the prompt: a line that says where the page came from, then its text. */
 export function forPrompt(page) {
-  return { header: `From my Sediment shelf, “${page.title}” (${page.link}):\n\n`, body: `${page.text}\n\n` };
+  return { header: `From my Sediment shelf, “${page.title}” (${page.link}):\n\n`, body: page.text, end: "\n\n" };
 }
