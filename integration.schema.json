@@ -35,6 +35,16 @@
           "install": { "type": "string", "minLength": 1 }
         }
       }
+    },
+    "test": {
+      "type": "object",
+      "description": "The integration's own test, which kit/check-integration runs once per scenario with a fake sediment first on PATH. See docs/manifest.md.",
+      "required": ["command"],
+      "properties": {
+        "command": { "type": "string", "minLength": 1, "description": "A shell command. It exits 0 when the integration behaved." },
+        "cwd": { "type": "string", "default": ".", "description": "Where it runs, relative to the integration's folder." },
+        "opens_sediment": { "type": "boolean", "default": false, "description": "true when the integration opens Sediment on purpose, so its calls may leave out --no-launch." }
+      }
     }
   }
 }
