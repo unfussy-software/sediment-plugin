@@ -1,0 +1,36 @@
+name: Release
+
+# A maintainer releases the sediment plugin's upload file by pushing a tag
+# named release-YYYY-MM-DD from main. Claude Desktop users who upload the
+# plugin by hand download sediment.plugin from the latest release.
+on:
+  push:
+    tags: ['release-*']
+
+permissions:
+  contents: write
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: python3 scripts/check.py
+      - name: The tag is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "Tag a commit on main."; exit 1; }
+      - name: Build sediment.plugin
+        # The archive holds the plugin folder's contents at its root, as
+        # Claude Desktop's upload expects; the manifest for this repository
+        # stays out.
+        run: cd sediment && zip -qr ../sediment.plugin . -x integration.json
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" sediment.plugin \
+            --title "Sediment plugin, ${GITHUB_REF_NAME#release-}" \
+            --notes "The sediment plugin as it stands on main. Upload sediment.plugin in Claude Desktop, or add the marketplace unfussy-software/sediment-plugin."

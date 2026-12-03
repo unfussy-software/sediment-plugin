@@ -1,0 +1,13 @@
+# First-party files: what installs under Unfussy Software's name, the contract
+# Sediment publishes here at each release, and this repository's own rules.
+# A change to any of them needs a maintainer's review. A community
+# integration's folder is its maintainer's (see docs/manifest.md).
+/.claude-plugin/          @tmasjc
+/.agents/                 @tmasjc
+/sediment/                @tmasjc
+/contract/                @tmasjc
+/.github/                 @tmasjc
+/scripts/                 @tmasjc
+/integration.schema.json  @tmasjc
+/LICENSE                  @tmasjc
+/NOTICE                   @tmasjc
