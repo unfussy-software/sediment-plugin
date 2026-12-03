@@ -1,0 +1,35 @@
+name: Check
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  structure:
+    name: Structure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the plugins, manifests and marketplaces
+        run: python3 scripts/check.py
+
+  promote:
+    name: Promote from dev
+    # main is what Claude Desktop, Claude Code, ChatGPT and Codex install, so
+    # it takes changes from dev alone, on purpose. Contributions go to dev.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only dev merges into main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REF" != "dev" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "Open this pull request against dev, not main. main takes changes from dev alone."
+            exit 1
+          fi

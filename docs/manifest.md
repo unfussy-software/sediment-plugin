@@ -1,0 +1,69 @@
+# The integration manifest
+
+Each integration lives in a folder of its own at the root of this repository,
+and that folder holds an `integration.json`. The manifest says what the
+integration gives a person in each app, who looks after it, and how to install
+it. `scripts/check.py` checks every manifest against
+[`integration.schema.json`](../integration.schema.json) on every pull request.
+
+```json
+{
+  "$schema": "../integration.schema.json",
+  "name": "pi-shelf",
+  "title": "Shelf picker for Pi",
+  "description": "Pick a page from your Sediment shelf and put it in the conversation.",
+  "tier": "community",
+  "status": "maintained",
+  "maintainer": { "name": "Your Name", "github": "your-login" },
+  "contract": 1,
+  "harnesses": [
+    {
+      "harness": "pi",
+      "level": 3,
+      "tested_version": "1.8.0",
+      "tested_on": "2026-12-04",
+      "install": "pi install git:github.com/unfussy-software/sediment-plugin/pi-shelf"
+    }
+  ]
+}
+```
+
+| Key | What it says |
+|---|---|
+| `name` | The folder's name: lowercase letters, digits and hyphens. |
+| `title`, `description` | What a person sees in a list of integrations. The description says what they get, in one sentence. |
+| `tier` | `first-party` (Unfussy Software looks after it and tests it at each Sediment release) or `community` (its maintainer does). |
+| `status` | `maintained`, or `unmaintained` once it has fallen behind and nobody has taken it on. |
+| `maintainer` | A name and a GitHub login. |
+| `contract` | The version of Sediment's integration contract it was built against. |
+| `harnesses` | One entry for each app it works in. |
+
+Each harness entry:
+
+| Key | What it says |
+|---|---|
+| `harness` | The app, lowercase: `claude-code`, `claude-desktop`, `chatgpt`, `codex`, `opencode`, `pi`, or a new one. |
+| `level` | What it gives the person in that app, below. |
+| `tested_version` | The app's version it was last tried on, or `null` when the app shows none. |
+| `tested_on` | The date it was last tried, `YYYY-MM-DD`. |
+| `install` | The exact steps or command that install it, through the app's own way of installing. |
+
+## Levels
+
+A level says what the person gets, never how it is built.
+
+| Level | The person gets |
+|---|---|
+| 1 · Files | Their agent can file pages to the shelf and find them. |
+| 2 · Reads | Their agent can read the shelf when they ask in words. |
+| 3 · Picks | They choose a page themselves, and it reaches the conversation. |
+| 4 · Browses | A live view beside the chat: search, an excerpt, tags. |
+
+## The two marketplace files
+
+`.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` list
+first-party plugins alone, because they publish under Unfussy Software's name
+in Claude Desktop, Claude Code, ChatGPT and Codex. A community integration
+installs through its own app and is never listed there. Claude Desktop reads
+the same file as Claude Code, so a plugin meant for Claude Code alone starts
+its description "For Claude Code".

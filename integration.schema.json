@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/unfussy-software/sediment-plugin/blob/main/integration.schema.json",
+  "title": "A Sediment integration's manifest",
+  "description": "integration.json, one in each integration's folder. See docs/manifest.md.",
+  "type": "object",
+  "required": ["name", "title", "description", "tier", "status", "maintainer", "contract", "harnesses"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "The folder's name." },
+    "title": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1, "description": "What a person gets, in one sentence." },
+    "tier": { "enum": ["first-party", "community"] },
+    "status": { "enum": ["maintained", "unmaintained"] },
+    "maintainer": {
+      "type": "object",
+      "required": ["name", "github"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "github": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" }
+      }
+    },
+    "contract": { "type": "integer", "minimum": 1, "description": "The contract version it was built against." },
+    "harnesses": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["harness", "level", "tested_version", "tested_on", "install"],
+        "properties": {
+          "harness": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "level": { "enum": [1, 2, 3, 4] },
+          "tested_version": { "type": ["string", "null"] },
+          "tested_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "install": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

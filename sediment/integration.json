@@ -1,0 +1,26 @@
+{
+  "$schema": "../integration.schema.json",
+  "name": "sediment",
+  "title": "Sediment for desktop agent apps",
+  "description": "Gives the agent in Claude Desktop (Cowork) and ChatGPT Sediment's tools, so it files and finds artifacts on your shelf.",
+  "tier": "first-party",
+  "status": "maintained",
+  "maintainer": { "name": "Unfussy Software", "github": "tmasjc" },
+  "contract": 1,
+  "harnesses": [
+    {
+      "harness": "claude-desktop",
+      "level": 1,
+      "tested_version": "18.19841.1",
+      "tested_on": "2026-12-04",
+      "install": "In Claude Desktop, open Customize ▸ Plugins ▸ Add marketplace, enter unfussy-software/sediment-plugin, then install sediment."
+    },
+    {
+      "harness": "chatgpt",
+      "level": 1,
+      "tested_version": null,
+      "tested_on": "2026-11-13",
+      "install": "In ChatGPT, open Plugins ▸ Add ▸ Add a marketplace, enter unfussy-software/sediment-plugin, then install Sediment under Personal."
+    }
+  ]
+}
