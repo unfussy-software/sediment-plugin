@@ -7,6 +7,7 @@ installed through that app's own way of installing.
 | Folder | Works in | What you get | Looked after by |
 |---|---|---|---|
 | [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | Your agent files and finds artifacts on your shelf | Unfussy Software |
+| [`sediment-shelf`](sediment-shelf) | Claude Code | `/shelf`: search your shelf beside the chat and mention an artifact in your prompt | Unfussy Software |
 
 You need Sediment on the same Mac. An agent in a terminal, such as Claude Code
 or Codex CLI, uses the `sediment` command for its own work; `sediment help`
@@ -49,6 +50,32 @@ and Sediment files it from there. Any folder works except your shelf's, since
 an artifact saved there is already on the shelf. Without a folder, the agent
 can send an artifact of up to 32 KB straight to Sediment; for a larger one, it
 asks you to connect a folder.
+
+## Install /shelf in Claude Code
+
+In Claude Code, add this repository's marketplace, then install the plugin:
+
+```
+/plugin marketplace add unfussy-software/sediment-plugin
+/plugin install sediment-shelf@sediment
+```
+
+Type `/shelf` to open a pane beside the chat. Type to search your shelf, use
+↑ and ↓ to choose an artifact, and press ↩ to mention it in your prompt. The
+pane needs the `sediment` command, linked from Sediment's Settings ▸ Terminal,
+and says so when your Sediment is too old for it.
+
+The mention is the one Claude Code's `@` menu inserts, so it needs Sediment's
+picker connected to Claude Code once. Run this in a terminal, then start a
+new Claude Code session:
+
+```
+claude mcp add --scope user shelf -- sediment mcp --picker
+```
+
+Until you do, ↩ inserts the artifact's link, which your agent reads with
+`sediment read`, and the pane offers to run the command for you. It asks
+first.
 
 ## Build an integration
 
