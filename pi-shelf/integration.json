@@ -5,7 +5,10 @@
   "description": "Type /shelf in Pi, pick a page from your Sediment shelf, and its text goes into your prompt.",
   "tier": "community",
   "status": "maintained",
-  "maintainer": { "name": "Unfussy Software", "github": "tmasjc" },
+  "maintainer": {
+    "name": "Unfussy Software",
+    "github": "tmasjc"
+  },
   "contract": 1,
   "harnesses": [
     {
@@ -13,8 +16,11 @@
       "level": 3,
       "tested_version": "1.8.0",
       "tested_on": "2026-12-04",
-      "install": "git clone https://github.com/unfussy-software/sediment-plugin ~/.pi/sediment-plugin && pi install ~/.pi/sediment-plugin/pi-shelf"
+      "install": "pi install git:github.com/unfussy-software/sediment-plugin"
     }
   ],
-  "test": { "command": "node test.mjs", "cwd": "." }
+  "test": {
+    "command": "node test.mjs",
+    "cwd": "."
+  }
 }

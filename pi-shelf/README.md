@@ -9,20 +9,16 @@ You need Sediment on the same Mac, with its `sediment` command linked
 
 ## Install
 
-Pi installs a package from the root of a git repository, and this one lives in
-a folder of a larger repository, so you clone the repository and install the
-folder:
-
 ```
-git clone https://github.com/unfussy-software/sediment-plugin ~/.pi/sediment-plugin
-pi install ~/.pi/sediment-plugin/pi-shelf
+pi install git:github.com/unfussy-software/sediment-plugin
 ```
 
-Start Pi again, or type `/reload`. To update, run
-`git -C ~/.pi/sediment-plugin pull`, then `/reload`. To remove it, run
-`pi remove ~/.pi/sediment-plugin/pi-shelf`.
+Pi reads the repository's root `package.json`, which lists this folder's
+extension. Start Pi again, or type `/reload`. To update, run `pi update`. To
+remove it, run `pi remove git:github.com/unfussy-software/sediment-plugin`.
 
-To try it once without installing, run `pi -e ~/.pi/sediment-plugin/pi-shelf`.
+To try it once without installing, clone the repository and run
+`pi -e <clone>/pi-shelf`.
 
 ## Use
 

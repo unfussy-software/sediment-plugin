@@ -22,7 +22,7 @@ it. `scripts/check.py` checks every manifest against
       "level": 3,
       "tested_version": "1.8.0",
       "tested_on": "2026-12-04",
-      "install": "pi install git:github.com/unfussy-software/sediment-plugin/pi-shelf"
+      "install": "pi install git:github.com/unfussy-software/sediment-plugin"
     }
   ]
 }
