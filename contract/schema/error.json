@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Failure",
+  "description": "What every command prints on stderr when it fails under --json, with exit code 1 (don't retry) or 2 (a retry may work). Branch on error.code and error.retryable; message and hint are for people and may be reworded.",
+  "type": "object",
+  "required": ["schema_version", "ok", "error"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "ok": { "type": "boolean", "const": false },
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "app_unavailable", "file_not_found", "file_unreadable", "file_too_large", "unsupported_type",
+            "invalid_argument", "item_not_found", "content_changed", "storage_full", "internal_error"
+          ],
+          "description": "What went wrong, for a program. Every code is permanent; no code is ever re-meant."
+        },
+        "message": { "type": "string", "description": "What went wrong, for a person." },
+        "retryable": { "type": "boolean", "description": "Whether the same command may work if tried again. The exit code says the same: 2 when true, 1 when false." },
+        "hint": { "type": "string", "description": "The next step, for a person. Absent when there is none." }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

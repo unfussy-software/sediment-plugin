@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Item",
+  "description": "One artifact on the shelf, as every reply that names one gives it: find's items, search's artifact rows and read's item. Every key is always present, null where it has no value; matched_in alone is absent when it doesn't apply. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": [
+    "id", "title", "file_name", "path", "link", "description", "tags", "starred", "archived",
+    "size_bytes", "content_hash", "created_at", "modified_at", "deleted_at"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The artifact's id, a UUID in uppercase. Stable for the artifact's life, on every Mac."
+    },
+    "title": {
+      "type": "string",
+      "description": "The page's title, from its <title>, or the file name without .html when it has none."
+    },
+    "file_name": {
+      "type": "string",
+      "description": "The file's name in the shelf folder, ending .html."
+    },
+    "path": {
+      "type": "string",
+      "description": "The file's absolute path on this Mac. A fact about this Mac, not the artifact: ask again rather than keep it, and never write to it."
+    },
+    "link": {
+      "type": ["string", "null"],
+      "description": "The reference to hand around: opaque, stable, and accepted by find and read for as long as the artifact exists. Opens the artifact in Sediment. null while the artifact is still settling; ask again in a moment."
+    },
+    "description": {
+      "type": ["string", "null"],
+      "description": "The artifact's description, its #tags included. null when never written, \"\" when cleared."
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The tags in the description, lowercased, without the #."
+    },
+    "starred": {
+      "type": "boolean",
+      "description": "Whether the artifact is pinned."
+    },
+    "archived": {
+      "type": "boolean",
+      "description": "Whether the artifact is in the Archive. A picker serving the Shelf leaves these out."
+    },
+    "size_bytes": {
+      "type": "integer",
+      "description": "The file's size in bytes."
+    },
+    "content_hash": {
+      "type": "string",
+      "description": "SHA-256 of the file's bytes, 64 lowercase hex characters."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the artifact joined the shelf, ISO 8601 in UTC."
+    },
+    "modified_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When its file last changed, ISO 8601 in UTC."
+    },
+    "deleted_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When it was moved to Trash, or null. No command in this contract returns a trashed artifact."
+    },
+    "matched_in": {
+      "type": "string",
+      "description": "Where the words matched, on a search row and a find --text item only: name, description or content. A value added later means a match elsewhere."
+    }
+  },
+  "additionalProperties": true
+}

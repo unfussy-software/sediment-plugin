@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tag",
+  "description": "One tag of the shelf, as search's tag rows give it. Every key is always present. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["name", "count", "meaning"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The tag, lowercased, without the #."
+    },
+    "count": {
+      "type": ["integer", "null"],
+      "description": "How many artifacts on the Shelf and in the Archive carry it. 0 for a tag with a meaning that nothing carries."
+    },
+    "meaning": {
+      "type": ["string", "null"],
+      "description": "What the operator says the tag means, or null when they haven't said."
+    }
+  },
+  "additionalProperties": true
+}
