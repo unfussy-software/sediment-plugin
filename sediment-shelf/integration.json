@@ -1,0 +1,19 @@
+{
+  "$schema": "../integration.schema.json",
+  "name": "sediment-shelf",
+  "title": "/shelf for Claude Code",
+  "description": "Search your shelf in a pane beside the chat, read the start of each artifact, and mention the one you pick in your prompt.",
+  "tier": "first-party",
+  "status": "maintained",
+  "maintainer": { "name": "Unfussy Software", "github": "tmasjc" },
+  "contract": 1,
+  "harnesses": [
+    {
+      "harness": "claude-code",
+      "level": 4,
+      "tested_version": "2.1.335",
+      "tested_on": "2026-12-04",
+      "install": "/plugin install sediment-shelf@sediment"
+    }
+  ]
+}
