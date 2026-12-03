@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "search",
+  "description": "What `sediment search --json <words>` prints on stdout: Search…'s best guesses for the words, best first, at most 20. A failure is error.json on stderr. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["schema_version", "ok", "search"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "ok": { "type": "boolean", "const": true },
+    "search": {
+      "type": "object",
+      "required": ["rows", "trashed_matches", "recents"],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/row" },
+          "description": "Best first. Empty when nothing matches, which is a success."
+        },
+        "trashed_matches": {
+          "type": "integer",
+          "description": "How many artifacts in the Trash match, counted only when nothing else does. Never listed."
+        },
+        "recents": {
+          "type": "boolean",
+          "description": "true when no words were given and the rows are the most recent artifacts."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "row": {
+      "description": "One row, with its kind beside the kind's own keys. Skip a row whose kind you don't know: more kinds may come.",
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string" }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "artifact" } } },
+          "then": { "$ref": "item.json" }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "tag" } } },
+          "then": { "$ref": "tag.json" }
+        }
+      ]
+    }
+  }
+}

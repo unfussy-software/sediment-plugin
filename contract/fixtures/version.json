@@ -1,0 +1,20 @@
+{
+  "argv" : [
+    "sediment",
+    "--version",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "version.json",
+  "stderr" : null,
+  "stdout" : {
+    "build" : "530",
+    "contract" : 1,
+    "features" : [
+      "find",
+      "search",
+      "read"
+    ],
+    "version" : "0.53.0"
+  }
+}

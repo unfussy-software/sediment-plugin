@@ -1,0 +1,21 @@
+{
+  "argv" : [
+    "sediment",
+    "find",
+    "sediment://a/5ntfma2v149ybrw39akhxhykk3",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "find.json",
+  "stderr" : {
+    "error" : {
+      "code" : "item_not_found",
+      "hint" : "A link from another shelf opens nothing here. `sediment shelf` names the shelf Sediment has open.",
+      "message" : "No artifact on this shelf has the id B5D3E8A1-6C24-4F97-8E0D-2A9C7B1F4E63.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

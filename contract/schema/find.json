@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "find",
+  "description": "What `sediment find --json <query>` prints on stdout: every artifact the query names, newest first, or none. A failure is error.json on stderr. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["schema_version", "ok", "items"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "ok": { "type": "boolean", "const": true },
+    "items": {
+      "type": "array",
+      "items": { "$ref": "item.json" },
+      "description": "The matches, newest first. Empty when nothing matches, which is a success."
+    },
+    "applied_flags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "On a request with --text, --tag or --trash only: the flags this Sediment read."
+    },
+    "tag": {
+      "$ref": "tag.json",
+      "description": "On a request with --tag only: the tag it named."
+    },
+    "text_tokens": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "On a request with --text only: the words searched for."
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "version",
+  "description": "What `sediment --version --json` prints on stdout: which Sediment this is and which contract it speaks. Answered by the command alone, without Sediment running. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["version", "build", "contract", "features"],
+  "properties": {
+    "version": {
+      "type": ["string", "null"],
+      "description": "Sediment's version, such as 0.53.0. null when the command isn't inside Sediment."
+    },
+    "build": {
+      "type": ["string", "null"],
+      "description": "Sediment's build number. null when the command isn't inside Sediment."
+    },
+    "contract": {
+      "type": "integer",
+      "description": "The contract's version. 1, and it stays 1: the contract only adds."
+    },
+    "features": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The commands of the contract this Sediment offers, such as find, search and read. Check for the ones you need; a feature never leaves."
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "search",
+    "budget",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "search.json",
+  "stderr" : null,
+  "stdout" : {
+    "ok" : true,
+    "schema_version" : 1,
+    "search" : {
+      "recents" : false,
+      "rows" : [
+
+      ],
+      "trashed_matches" : 0
+    }
+  }
+}

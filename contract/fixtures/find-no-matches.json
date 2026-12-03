@@ -1,0 +1,18 @@
+{
+  "argv" : [
+    "sediment",
+    "find",
+    "budget",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "find.json",
+  "stderr" : null,
+  "stdout" : {
+    "items" : [
+
+    ],
+    "ok" : true,
+    "schema_version" : 1
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "read",
+  "description": "What `sediment read --json <link>` prints on stdout: the artifact and its text. A failure is error.json on stderr. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["schema_version", "ok", "item", "text"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "ok": { "type": "boolean", "const": true },
+    "item": { "$ref": "item.json" },
+    "text": {
+      "type": "object",
+      "required": ["content", "truncated"],
+      "properties": {
+        "content": {
+          "type": ["string", "null"],
+          "description": "The page's words, without markup, scripts or styles, whitespace collapsed. null when the file isn't on this Mac."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "true when content stops short of the page's end; the whole page is at item.path."
+        },
+        "unavailable": {
+          "type": "string",
+          "description": "Present only when content is null, saying why: not_downloaded, the sync provider hasn't downloaded the file yet, or missing, the file is gone from the shelf folder. Read a value you don't know as no text on this Mac."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

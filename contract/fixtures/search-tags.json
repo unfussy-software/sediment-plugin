@@ -1,0 +1,39 @@
+{
+  "argv" : [
+    "sediment",
+    "search",
+    "#",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "search.json",
+  "stderr" : null,
+  "stdout" : {
+    "ok" : true,
+    "schema_version" : 1,
+    "search" : {
+      "recents" : false,
+      "rows" : [
+        {
+          "count" : 1,
+          "kind" : "tag",
+          "meaning" : null,
+          "name" : "finance"
+        },
+        {
+          "count" : 1,
+          "kind" : "tag",
+          "meaning" : null,
+          "name" : "q3"
+        },
+        {
+          "count" : 1,
+          "kind" : "tag",
+          "meaning" : null,
+          "name" : "team"
+        }
+      ],
+      "trashed_matches" : 0
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "argv" : [
+    "sediment",
+    "read",
+    "quarterly",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "read.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "`read` takes one artifact. `sediment search` and `sediment find` give each match’s link.",
+      "message" : "“quarterly” isn’t an artifact’s link, id or path.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}
