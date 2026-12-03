@@ -7,6 +7,7 @@ import type { ShelfView } from '../types'
 export const EMPTY: ShelfView = {
   query: '',
   phase: 'reading',
+  connection: 'connected',
   message: null,
   rows: [],
   selected: 0,

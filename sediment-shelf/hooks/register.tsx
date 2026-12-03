@@ -1,18 +1,22 @@
-// `/shelf` (SED-351): a pane beside the chat that searches the Sediment
-// shelf and puts the picked artifact's `@shelf:<uri>` mention at the
-// prompt's cursor, the mention SED-349's `@` menu inserts, so sending the
-// message attaches the page the same way.
+// `/shelf`: a pane beside the chat that searches the Sediment shelf and puts
+// the picked artifact's `@shelf:<uri>` mention at the prompt's cursor, the
+// mention Claude Code's `@` menu inserts, so sending the message attaches the
+// page the same way.
 //
 // Type to search (Search…'s ranking, through `sediment search`), ↑ ↓ to
 // choose, ↩ to insert, ⎋ to close. Nothing here launches Sediment: every
-// `search` carries `--no-launch`, and the picker never launches.
+// call that reaches it carries `--no-launch`.
+//
+// Without the picker server, ↩ inserts the artifact's link and title, which
+// an agent reads with `sediment read`, and the pane offers to connect the
+// server: Connect… asks first, and only a yes runs `claude mcp add`.
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer, UiKeyInput, UiKeyResult } from 'claude-code'
 
 import type { ShelfPhase, ShelfView } from '../types'
-import { excerpt, joined, listing, search, SERVER } from './shelf'
-import type { Failure, Listing, Outcome } from './shelf'
+import { capable, connect, excerpt, mention, resourceFor, resources, search, SERVER } from './shelf'
+import type { Excerpt, Failure, Resource } from './shelf'
 import { EMPTY, firstShown, stepped } from './view'
 
 const PANE = 'sediment-shelf'
@@ -21,32 +25,39 @@ const PANE = 'sediment-shelf'
 const SEARCH_DEBOUNCE_MS = 100
 /** The excerpt is read once the selection has rested this long. */
 const EXCERPT_DEBOUNCE_MS = 150
-/** A pick refreshes the picker's names when they are older than this. */
+/** A pick lists the server's resources again when its copy is older than this. */
 const LISTING_FRESH_MS = 10_000
-/** A row with no name is looked for again in a listing older than this. */
-const LISTING_REJOIN_MS = 2_000
 /** While Sediment isn't running, the pane asks again this often. */
 const RETRY_MS = 2_000
 
 // Change the tag when ShelfView changes: it declines what an earlier
 // version stored, which outlives a reload.
-const view = atom({ plugin: 'sediment-shelf', key: 'view' } as const, EMPTY, { shape: 'view-2' })
+const view = atom({ plugin: 'sediment-shelf', key: 'view' } as const, EMPTY, { shape: 'view-3' })
 
-/** The pane's lines, one plain sentence each (docs/rules/voice.md). */
+/** The pane's lines, one plain sentence each. */
 const COPY = {
   placeholder: 'Search the shelf',
   reading: 'Reading the shelf…',
   emptyShelf: 'Artifacts on your shelf appear here.',
   noMatches: (query: string) => `No artifact on the shelf matches “${query.trim()}”.`,
-  notConnected:
-    'Claude Code isn’t connected to your shelf. Run this in a terminal, then restart Claude Code:',
+  notConnected: 'Claude Code isn’t connected to your shelf, so ↩ inserts the artifact’s link.',
+  connect: 'Connect…',
+  connectQuestion:
+    'Run “claude mcp add --scope user shelf -- sediment mcp --picker” to connect Claude Code to your shelf in every project?',
+  connectYes: 'Connect',
+  connectNo: 'Not now',
+  added: 'Claude Code connects to your shelf in its next session. Until then, ↩ inserts the artifact’s link.',
+  notAdded: 'Claude Code couldn’t connect to your shelf. Run this in a terminal, then start a new Claude Code session:',
   connectCommand: 'claude mcp add --scope user shelf -- sediment mcp --picker',
   notRunning: 'Sediment isn’t running. Open Sediment, and your shelf appears here.',
   missing:
     'Claude Code can’t find the sediment command. Install it from Sediment’s Settings ▸ Terminal, then open /shelf again.',
-  older: 'This sediment command is older than /shelf. Update Sediment, then open /shelf again.',
+  older: 'This Sediment is older than /shelf. Update Sediment, then open /shelf again.',
+  notDownloaded: 'Your sync provider hasn’t downloaded this artifact to this Mac yet.',
+  noText: 'This artifact’s file isn’t on this Mac.',
   keys: '↑ ↓ Choose · ↩ Insert · ⎋ Close',
-  notInserted: (mention: string) => `Claude Code didn’t take the mention; type ${mention} yourself.`,
+  keysWithoutServer: '↑ ↓ Choose · ↩ Insert link · ⇥ ↩ Connect… · ⎋ Close',
+  notInserted: (text: string) => `Claude Code didn’t take the mention; type ${text} yourself.`,
 }
 
 // The module's own bookkeeping, none of it drawn: a reload starts it over,
@@ -56,8 +67,11 @@ let searchSequence = 0
 let searchTimer: Timer | undefined
 let excerptTimer: Timer | undefined
 let retryTimer: Timer | undefined
-let names: { at: number; byId: Listing } | undefined
-let naming: Promise<Outcome<Listing>> | undefined
+/** The picker server's name in this session, while it is connected. */
+let server: string | undefined
+let listed: { at: number; server: string; resources: Resource[] } | undefined
+let listing: Promise<Resource[] | undefined> | undefined
+let isConnecting = false
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -73,13 +87,17 @@ export const register: Register = on => {
     isOpen = true
     await update($, view, () => EMPTY)
     await $.ui.open({ id: PANE, title: 'Shelf', focus: true, closeOnEscape: true })
-    // Without the server the mention can't be read when the message is
-    // sent, so the pane offers nothing to pick.
-    const server = await $.mcp.connect(SERVER)
-    if (!server.isConnected) {
-      await show($, { phase: 'notConnected' })
+    const checked = await capable($)
+    if (!isOpen) return {}
+    if (!checked.ok) {
+      await show($, checked)
       return {}
     }
+    const connected = await $.mcp.connect(SERVER)
+    server = connected.isConnected ? connected.server : undefined
+    await update($, view, (state): ShelfView => ({ ...state, connection: server === undefined ? 'notConnected' : 'connected' }))
+    // The first pick then finds the list already read.
+    if (server !== undefined) void freshResources($, server, false)
     void runSearch($, '')
     return {}
   })
@@ -100,18 +118,11 @@ export const register: Register = on => {
     const { Box, Text, Input, Button } = $.ui.resolve(e)
     const state = await read($, view)
 
-    if (state.phase === 'notConnected') {
-      return (
-        <Box flexDirection="column">
-          <Text>{COPY.notConnected}</Text>
-          <Text bold>{COPY.connectCommand}</Text>
-        </Box>
-      )
-    }
     if (state.phase === 'missing') return <Text>{COPY.missing}</Text>
     if (state.phase === 'older') return <Text>{COPY.older}</Text>
 
-    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 8)
+    // The field, the keys and the excerpt take 8 rows; a line about the server, 2 more.
+    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 8 - (state.connection === 'connected' ? 0 : 2))
     const first = firstShown(state, room)
     const shown = state.rows.slice(first, first + room)
     const selected = state.rows[state.selected]
@@ -127,6 +138,23 @@ export const register: Register = on => {
           onSubmit={() => void pick($)}
         />
         <Text> </Text>
+        {state.connection === 'notConnected' && (
+          <Box columnGap={1} marginBottom={1}>
+            <Text>{COPY.notConnected}</Text>
+            <Button key="connect" label={COPY.connect} onPress={() => void offerToConnect($)} />
+          </Box>
+        )}
+        {state.connection === 'added' && (
+          <Box marginBottom={1}>
+            <Text>{COPY.added}</Text>
+          </Box>
+        )}
+        {state.connection === 'notAdded' && (
+          <Box flexDirection="column" marginBottom={1}>
+            <Text>{COPY.notAdded}</Text>
+            <Text bold>{COPY.connectCommand}</Text>
+          </Box>
+        )}
         {state.phase === 'reading' && <Text dimColor>{COPY.reading}</Text>}
         {state.phase === 'notRunning' && <Text>{COPY.notRunning}</Text>}
         {state.phase === 'failed' && <Text>{state.message ?? ''}</Text>}
@@ -150,7 +178,7 @@ export const register: Register = on => {
         )}
         {state.phase === 'ready' && state.rows.length > 0 && (
           <Box marginTop={1}>
-            <Text dimColor>{COPY.keys}</Text>
+            <Text dimColor>{state.connection === 'notConnected' ? COPY.keysWithoutServer : COPY.keys}</Text>
           </Box>
         )}
       </Box>
@@ -189,33 +217,23 @@ function onQuery($: EngineInterface, query: string) {
 }
 
 /**
- * Search…'s answer for `query`, joined to the picker's names. A reply that
- * comes back after a later search started is dropped: the field has moved on.
+ * Search…'s answer for `query`. A reply that comes back after a later
+ * search started is dropped: the field has moved on.
  */
 async function runSearch($: EngineInterface, query: string) {
   const sequence = ++searchSequence
   const now = await $.clock.now()
-  const [hits, named] = await Promise.all([search($, query, now), freshNames($, LISTING_FRESH_MS)])
+  const hits = await search($, query, now)
   if (sequence !== searchSequence || !isOpen) return
   if (!hits.ok) return show($, hits)
-  if (!named.ok) return show($, named)
-  let rows = joined(hits.value, named.value)
-  // A hit with no name may be one the listing hasn't caught up with: an
-  // artifact just added, or Sediment just opened. Archived and settling
-  // ones stay unnamed, so this asks again at most once per LISTING_REJOIN_MS.
-  if (rows.length < hits.value.length) {
-    const again = await freshNames($, LISTING_REJOIN_MS)
-    if (sequence !== searchSequence || !isOpen) return
-    if (again.ok) rows = joined(hits.value, again.value)
-  }
   retryTimer?.cancel()
   retryTimer = undefined
-  await update($, view, (state): ShelfView => ({ ...state, phase: 'ready', message: null, rows, selected: 0, excerpt: null }))
+  await update($, view, (state): ShelfView => ({ ...state, phase: 'ready', message: null, rows: hits.value, selected: 0, excerpt: null }))
   scheduleExcerpt($)
 }
 
 /** A failure's line; while Sediment isn't running, the pane asks again. */
-async function show($: EngineInterface, failure: Failure | { phase: 'notConnected' }) {
+async function show($: EngineInterface, failure: Failure) {
   const phase: ShelfPhase = failure.phase
   const message = failure.phase === 'failed' ? failure.message : null
   await update($, view, (state): ShelfView => ({ ...state, phase, message, rows: [], selected: 0, excerpt: null }))
@@ -229,21 +247,6 @@ async function show($: EngineInterface, failure: Failure | { phase: 'notConnecte
   }
 }
 
-/** The picker's names, listed again when older than `maxAgeMs`. */
-async function freshNames($: EngineInterface, maxAgeMs: number): Promise<Outcome<Listing>> {
-  const now = await $.clock.now()
-  if (names !== undefined && now - names.at <= maxAgeMs) return { ok: true, value: names.byId }
-  naming ??= listing($)
-    .then(listed => {
-      if (listed.ok) names = { at: now, byId: listed.value }
-      return listed
-    })
-    .finally(() => {
-      naming = undefined
-    })
-  return naming
-}
-
 function scheduleExcerpt($: EngineInterface) {
   excerptTimer?.cancel()
   excerptTimer = $.clock.after(EXCERPT_DEBOUNCE_MS, () => void readExcerpt($))
@@ -253,32 +256,89 @@ async function readExcerpt($: EngineInterface) {
   const state = await read($, view)
   const row = state.rows[state.selected]
   if (row === undefined || state.excerpt?.id === row.id) return
-  const text = await excerpt($, row)
-  if (text === undefined || !isOpen) return
+  const got = await excerpt($, row)
+  if (got === undefined || !isOpen) return
+  const text = excerptLine(got)
   await update($, view, current =>
     current.rows[current.selected]?.id === row.id ? { ...current, excerpt: { id: row.id, text } } : current,
   )
 }
 
+function excerptLine(read: Excerpt): string {
+  if (read.kind === 'text') return read.text
+  return read.kind === 'notDownloaded' ? COPY.notDownloaded : COPY.noText
+}
+
 /**
- * Inserts the row's mention at the prompt's cursor and closes the pane. The
- * name comes from a listing at most LISTING_FRESH_MS old, so a rename since
- * the pane opened inserts the name the picker reads now.
+ * What Claude Code lists for the server: the copy read in the last
+ * LISTING_FRESH_MS, else a new one; `force` always reads a new one. `isNew`
+ * says which, so a join that missed on a new copy doesn't read it again.
+ */
+async function freshResources(
+  $: EngineInterface,
+  name: string,
+  force: boolean,
+): Promise<{ resources: Resource[]; isNew: boolean } | undefined> {
+  const now = await $.clock.now()
+  if (!force && listed !== undefined && listed.server === name && now - listed.at <= LISTING_FRESH_MS) {
+    return { resources: listed.resources, isNew: false }
+  }
+  listing ??= resources($, name)
+    .then(found => {
+      if (found !== undefined) listed = { at: now, server: name, resources: found }
+      return found
+    })
+    .finally(() => {
+      listing = undefined
+    })
+  const found = await listing
+  return found === undefined ? undefined : { resources: found, isNew: true }
+}
+
+/** The row's resource, its list read again once when the copy in hand misses it. */
+async function resourceOf($: EngineInterface, name: string, row: ShelfView['rows'][number]): Promise<Resource | undefined> {
+  const first = await freshResources($, name, false)
+  const found = first === undefined ? undefined : resourceFor(row, first.resources)
+  if (found !== undefined || first?.isNew === true) return found
+  const again = await freshResources($, name, true)
+  return again === undefined ? undefined : resourceFor(row, again.resources)
+}
+
+/**
+ * Inserts the row's mention at the prompt's cursor and closes the pane:
+ * Claude Code's `@<server>:<uri>` for the resource that is the row's, else
+ * the row's link and title.
  */
 async function pick($: EngineInterface, id?: string) {
   const state = await read($, view)
   const row = id === undefined ? state.rows[state.selected] : state.rows.find(one => one.id === id)
   if (row === undefined) return
-  const named = await freshNames($, LISTING_FRESH_MS)
-  const uri = named.ok ? named.value[row.id] : row.uri
-  if (uri === undefined) {
-    // It left the shelf since it was listed: show what is there now.
-    void runSearch($, state.query)
-    return
-  }
-  const mention = `@shelf:${uri}`
+  const resource = server === undefined ? undefined : await resourceOf($, server, row)
+  const text = mention(row, resource)
   stop()
   await $.ui.close({ id: PANE })
-  const filled = await $.prompt.fill({ text: `${mention} `, mode: 'insert' })
-  if (!filled.isFilled) $.ui.toast(COPY.notInserted(mention))
+  const filled = await $.prompt.fill({ text: `${text} `, mode: 'insert' })
+  if (!filled.isFilled) $.ui.toast(COPY.notInserted(text))
+}
+
+/**
+ * Connect…: asks, and only on a yes runs `claude mcp add`. The server joins
+ * a new session, never this one, so ↩ keeps inserting links here.
+ */
+async function offerToConnect($: EngineInterface) {
+  if (isConnecting) return
+  isConnecting = true
+  try {
+    let answer: string
+    try {
+      answer = await $.ui.ask(COPY.connectQuestion, { header: 'Shelf', options: [COPY.connectYes, COPY.connectNo] })
+    } catch {
+      return
+    }
+    if (answer !== COPY.connectYes) return
+    const added = await connect($)
+    await update($, view, (state): ShelfView => ({ ...state, connection: added ? 'added' : 'notAdded' }))
+  } finally {
+    isConnecting = false
+  }
 }

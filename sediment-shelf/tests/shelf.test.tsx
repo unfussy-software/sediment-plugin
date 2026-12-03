@@ -2,26 +2,35 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine, Mounted, MockClock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { excerptOf } from '../hooks/shelf'
+import { excerptOf, resourceFor } from '../hooks/shelf'
+import type { Resource } from '../hooks/shelf'
 import { EMPTY, firstShown, stepped } from '../hooks/view'
 import type { ShelfRow } from '../types'
 
-// A fake `sediment`: no real Sediment runs. Search… ranks; the picker names.
-// "Old plan" is in the Archive, so Search… returns it and the picker doesn't
-// list it. Two "Notes": the one created first keeps `notes`, the later one
-// is `notes-2`, as the picker numbers them.
+// A fake `sediment` and a fake Claude Code beneath the mod; no real Sediment
+// runs. `sediment` answers as the contract says (contract/README.md);
+// Claude Code's ListMcpResourcesTool lists the picker's resources as
+// `sediment mcp --picker` names them: the title as `name`, and
+// `title · #tags · day` as `description`.
+//
+// Two "Notes" share a name, and only their descriptions tell them apart.
+// Two "Plan" share a name and a description, so neither can be told: a pick
+// inserts the link. "Draft" isn't listed at all, so it inserts its link too.
 const ARTIFACTS = {
   A1: { title: 'Pricing review', modified: '2026-11-30T12:00:00Z', tags: ['pricing', 'q3'], uri: 'pricing-review' },
   B2: { title: 'Notes', modified: '2026-11-20T12:00:00Z', tags: [], uri: 'notes' },
-  C3: { title: 'Notes', modified: '2026-11-25T12:00:00Z', tags: [], uri: 'notes-2' },
-  D4: { title: 'Old plan', modified: '2025-06-01T12:00:00Z', tags: ['plan'], uri: undefined },
+  C3: { title: 'Notes', modified: '2026-11-25T12:00:00Z', tags: ['team'], uri: 'notes-2' },
+  E5: { title: 'Draft', modified: '2026-11-10T12:00:00Z', tags: [], uri: undefined },
+  F6: { title: 'Plan', modified: '2026-11-01T12:00:00Z', tags: [], uri: 'plan' },
+  G7: { title: 'Plan', modified: '2026-11-01T12:00:00Z', tags: [], uri: 'plan-2' },
 } as const
 type Id = keyof typeof ARTIFACTS
 
 const ANSWERS: Record<string, Id[]> = {
-  '': ['A1', 'C3', 'B2', 'D4'],
+  '': ['A1', 'C3', 'B2', 'E5'],
   notes: ['C3', 'B2'],
-  plan: ['D4'],
+  draft: ['E5'],
+  plan: ['F6', 'G7'],
 }
 
 const PANE = {
@@ -42,83 +51,98 @@ const SURFACES = ['terminal', 'desktop'] as const
 const NOW = Date.parse('2026-12-03T09:00:00Z')
 
 type Sediment = 'running' | 'quit' | 'missing'
+/** What `sediment --version --json` says: this contract, one without `read`, or no JSON at all. */
+type Version = 'current' | 'withoutRead' | 'plain'
+
+const link = (id: Id) => `sediment://a/${id.toLowerCase()}`
+
+/** An artifact as the contract gives it. */
+function item(id: Id) {
+  const artifact = ARTIFACTS[id]
+  return {
+    id,
+    title: artifact.title,
+    file_name: `${artifact.title.toLowerCase().replace(/ /g, '-')}.html`,
+    link: link(id),
+    description: artifact.tags.map(tag => `#${tag}`).join(' ') || null,
+    tags: artifact.tags,
+    starred: false,
+    archived: false,
+    modified_at: artifact.modified,
+  }
+}
 
 function searchReply(words: string[]) {
   const ids = ANSWERS[words.join(' ')] ?? []
-  const rows = ids.map(id => {
-    const artifact = ARTIFACTS[id]
-    return {
-      kind: 'artifact',
-      id,
-      title: artifact.title,
-      file_name: `${artifact.title}.html`,
-      tags: artifact.tags,
-      modified_at: artifact.modified,
-      archived: artifact.uri === undefined,
-    }
-  })
+  const rows: object[] = ids.map(id => ({ kind: 'artifact', ...item(id), matched_in: 'name' }))
+  if (words.length === 0) {
+    // A row still settling has no link yet, and a kind this pane doesn't know is skipped.
+    rows.push({ kind: 'artifact', ...item('A1'), id: 'S9', title: 'Settling', link: null })
+    rows.push({ kind: 'collection', name: 'q3' })
+  }
   // A tag query answers tag rows, which the pane can't pick.
-  if (words[0]?.startsWith('#')) rows.length = 0
-  const tagRows = words[0]?.startsWith('#') ? [{ kind: 'tag', name: 'q3', count: 1, meaning: null }] : []
-  return { ok: true, schema_version: 1, search: { recents: words.length === 0, rows: [...rows, ...tagRows], trashed_matches: 0 } }
+  if (words[0]?.startsWith('#')) {
+    return { ok: true, schema_version: 1, search: { recents: false, rows: [{ kind: 'tag', name: 'q3', count: 1, meaning: null }], trashed_matches: 0 } }
+  }
+  return { ok: true, schema_version: 1, search: { recents: words.length === 0, rows, trashed_matches: 0 } }
 }
 
-/**
- * A page's text as the picker reads it: its `<title>`, then its `<h1>`, then
- * the words, which is how an extracted page usually opens.
- */
+/** A page's text as `read` gives it: its `<title>`, then its `<h1>`, then the words. */
 function bodyOf(id: Id) {
   const title = ARTIFACTS[id].title
   return `${title} ${title} The ${title.toLowerCase()} page.`
 }
 
-/** The picker, two resources a page, its cursor the offset. */
-function pickerReplies(stdin: string, sediment: Sediment, withIds: boolean, bodies: Bodies) {
-  const listed = (Object.keys(ARTIFACTS) as Id[]).filter(id => ARTIFACTS[id].uri !== undefined)
-  const resources = sediment === 'quit' ? [] : listed.map(id => ({
-    uri: ARTIFACTS[id].uri,
-    name: ARTIFACTS[id].title,
-    description: ARTIFACTS[id].title,
-    mimeType: 'text/plain',
-    ...(withIds ? { _meta: { 'sediment/id': id } } : {}),
-  }))
-  const out: string[] = []
-  for (const line of stdin.split('\n').filter(Boolean)) {
-    const request = JSON.parse(line)
-    if (request.id === undefined) continue
-    let result: unknown
-    if (request.method === 'initialize') result = { protocolVersion: '2025-06-18', capabilities: { resources: {} } }
-    else if (request.method === 'resources/list') {
-      const offset = request.params?.cursor === undefined ? 0 : Number(String(request.params.cursor).split('.')[1])
-      const page = resources.slice(offset, offset + 2)
-      result = offset + 2 < resources.length ? { resources: page, nextCursor: `1.${offset + 2}` } : { resources: page }
-    } else if (request.method === 'resources/read') {
-      const id = listed.find(one => ARTIFACTS[one].uri === request.params.uri) as Id
-      const body = bodies[id] ?? bodyOf(id)
-      result = { contents: [{ uri: request.params.uri, text: `${ARTIFACTS[id].title}\nPath: /Shelf/x.html\nLink: sediment://a/x\n\n${body}` }] }
-    }
-    out.push(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }))
-  }
-  return out.join('\n') + '\n'
+/** The picker's resources, as Claude Code lists them. */
+function listedResources(missing: Id[]) {
+  return (Object.keys(ARTIFACTS) as Id[])
+    .filter(id => ARTIFACTS[id].uri !== undefined && !missing.includes(id))
+    .map(id => {
+      const artifact = ARTIFACTS[id]
+      const day = `${new Date(artifact.modified).getDate()} Nov`
+      const description = [artifact.title, artifact.tags.map(tag => `#${tag}`).join(' '), day].filter(Boolean).join(' · ')
+      return { uri: artifact.uri as string, name: artifact.title, description, mimeType: 'text/plain', server: 'shelf' }
+    })
 }
 
-type Bodies = Partial<Record<Id, string>>
+type Bodies = Partial<Record<Id, string | null>>
 
 type World = {
   sediment?: Sediment
+  version?: Version
   connected?: boolean
-  withIds?: boolean
-  /** A page's text in place of `bodyOf`'s. */
+  /** A page's text in place of `bodyOf`'s; `null` for a file not downloaded. */
   bodies?: Bodies
+  /** Artifacts the next listing leaves out, as a list that hasn't caught up. */
+  unlisted?: Id[]
+  /** What the person answers Connect…'s question. */
+  answer?: 'Connect' | 'Not now'
+  /** Whether `claude mcp add` succeeds. */
+  adds?: boolean
 }
+
+const ok = (stdout: object | string) => ({
+  value: { exitCode: 0, stdout: typeof stdout === 'string' ? stdout : JSON.stringify(stdout), stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+})
 
 /**
  * The engine beneath the mod; what it was asked is recorded. `options` is
- * read at every call, so a test can start Sediment part way through.
+ * read at every call, so a test can change the world part way through.
  */
 function world(on: On, given: World = {}) {
-  const options: Required<World> = { sediment: 'running', connected: true, withIds: true, bodies: {}, ...given }
-  const seen = { searches: [] as string[][], filled: [] as string[], opened: [] as unknown[], closed: 0 }
+  const options: Required<World> = {
+    sediment: 'running', version: 'current', connected: true, bodies: {}, unlisted: [], answer: 'Connect', adds: true, ...given,
+  }
+  const seen = {
+    argvs: [] as string[][],
+    searches: [] as string[][],
+    reads: [] as string[],
+    listings: [] as unknown[],
+    asked: [] as string[],
+    filled: [] as string[],
+    opened: [] as unknown[],
+    closed: 0,
+  }
   const clock = mock.clock(on, { now: NOW })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'shelf' } }))
@@ -135,24 +159,48 @@ function world(on: On, given: World = {}) {
       ? { value: { isConnected: true, server: 'shelf' } }
       : { value: { isConnected: false, reason: 'unlisted', message: 'No server named shelf.' } },
   )
+  on('tool.call', { tool: 'ListMcpResourcesTool' }, (_, e) => {
+    seen.listings.push(e.server)
+    return { result: listedResources(options.unlisted) }
+  })
+  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+    const question = e.questions[0]?.question ?? ''
+    seen.asked.push(question)
+    return { result: { questions: e.questions, answers: { [question]: options.answer } } }
+  })
   on('process.run', (_, e) => {
-    if (options.sediment === 'missing') throw new Error('spawn sediment ENOENT')
-    const [, command, ...rest] = e.argv
-    if (command === 'search') {
-      const words = rest.filter(word => word !== '--json' && word !== '--no-launch')
-      seen.searches.push(words)
-      if (options.sediment === 'quit') {
-        const stderr = JSON.stringify({
-          error: { code: 'app_unavailable', message: 'Sediment isn’t running.', hint: 'Open Sediment, then try again.', retryable: true },
-          ok: false,
-          schema_version: 1,
-        })
-        return { value: { exitCode: 2, stdout: '', stderr, isStdoutTruncated: false, isStderrTruncated: false } }
-      }
-      return { value: { exitCode: 0, stdout: JSON.stringify(searchReply(words)), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    seen.argvs.push([...e.argv])
+    const [program, command, ...rest] = e.argv
+    if (program === 'claude') {
+      return { value: { exitCode: options.adds ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
-    const stdout = pickerReplies(e.init?.stdin ?? '', options.sediment, options.withIds, options.bodies)
-    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (options.sediment === 'missing') throw new Error('spawn sediment ENOENT')
+    if (command === '--version') {
+      if (options.version === 'plain') return ok('sediment 0.52.0\n')
+      const features = options.version === 'current' ? ['find', 'search', 'read'] : ['find', 'search']
+      return ok({ build: '530', contract: 1, features, version: '0.53.0' })
+    }
+    if (options.sediment === 'quit') {
+      const stderr = JSON.stringify({
+        error: { code: 'app_unavailable', message: 'Sediment isn’t running, and auto-launch is off.', hint: 'Open Sediment.', retryable: true },
+        ok: false,
+        schema_version: 1,
+      })
+      return { value: { exitCode: 2, stdout: '', stderr, isStdoutTruncated: false, isStderrTruncated: false } }
+    }
+    const words = rest.filter(word => word !== '--json' && word !== '--no-launch')
+    if (command === 'search') {
+      seen.searches.push(words)
+      return ok(searchReply(words))
+    }
+    if (command === 'read') {
+      seen.reads.push(words[0] ?? '')
+      const id = (Object.keys(ARTIFACTS) as Id[]).find(one => link(one) === words[0]) as Id
+      const body = options.bodies[id] === undefined ? bodyOf(id) : options.bodies[id]
+      const text = body === null ? { content: null, truncated: false, unavailable: 'not_downloaded' } : { content: body, truncated: false }
+      return ok({ item: item(id), ok: true, schema_version: 1, text })
+    }
+    throw new Error(`no fake for ${e.argv.join(' ')}`)
   })
   on('prompt.fill', (_, e) => {
     seen.filled.push(e.text)
@@ -175,7 +223,15 @@ async function openShelf($: Engine, clock: MockClock) {
 }
 
 async function rows(ui: Pick<Mounted, 'findAll'>) {
-  return (await ui.findAll({ type: 'Button' })).map(button => button.text ?? '')
+  return (await ui.findAll({ type: 'Button' }))
+    .filter(button => button.key?.startsWith('row-'))
+    .map(button => button.text ?? '')
+}
+
+/** Types `query` into the field and lets its search run. */
+async function type(ui: Pick<Mounted, 'input'>, clock: MockClock, query: string) {
+  await ui.input({ key: 'query', text: query, kind: 'change' })
+  await clock.advance(100)
 }
 
 test('the command registers', async ($, on) => {
@@ -189,17 +245,28 @@ test('the command registers', async ($, on) => {
   expect(registered).toEqual(['shelf'])
 })
 
-test('an empty field lists the recent artifacts the picker names, the archived one left out', async ($, on) => {
+test('an empty field lists the recent artifacts, a settling one and an unknown kind left out', async ($, on) => {
   const { seen, clock } = world(on)
   await openShelf($, clock)
   expect(seen.searches).toEqual([[]])
   expect(seen.opened).toEqual([expect.objectContaining({ id: 'sediment-shelf', focus: true, closeOnEscape: true })])
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(await rows(ui)).toEqual(['› Pricing review 30 Nov · #pricing #q3', '  Notes 25 Nov', '  Notes 20 Nov'])
-    expect(await ui.find({ type: 'Text', text: /Old plan/ })).toBeUndefined()
+    expect(await rows(ui)).toEqual([
+      '› Pricing review 30 Nov · #pricing #q3',
+      '  Notes 25 Nov · #team',
+      '  Notes 20 Nov',
+      '  Draft 10 Nov',
+    ])
+    expect(await ui.find({ type: 'Text', text: /Settling/ })).toBeUndefined()
     await ui.unmount()
   }
+})
+
+test('the capability check runs first, and asks Sediment nothing it may launch for', async ($, on) => {
+  const { seen, clock } = world(on)
+  await openShelf($, clock)
+  expect(seen.argvs[0]).toEqual(['sediment', '--version', '--json'])
 })
 
 test('a query lists Search…’s rows in its order, after the debounce', async ($, on) => {
@@ -213,7 +280,7 @@ test('a query lists Search…’s rows in its order, after the debounce', async 
     expect(seen.searches.at(-1)).toEqual([])
     await clock.advance(1)
     expect(seen.searches.at(-1)).toEqual(['notes'])
-    expect(await rows(ui)).toEqual(['› Notes 25 Nov', '  Notes 20 Nov'])
+    expect(await rows(ui)).toEqual(['› Notes 25 Nov · #team', '  Notes 20 Nov'])
     await ui.unmount()
     await openShelf($, clock)
   }
@@ -221,14 +288,13 @@ test('a query lists Search…’s rows in its order, after the debounce', async 
   expect(seen.searches.filter(words => words.length > 0)).toEqual([['notes'], ['notes']])
 })
 
-test('a query that only archived artifacts match says so in one line', async ($, on) => {
+test('a query nothing matches says so in one line', async ($, on) => {
   const { clock } = world(on)
   await openShelf($, clock)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.input({ key: 'query', text: 'plan', kind: 'change' })
-  await clock.advance(100)
+  await type(ui, clock, 'budget')
   expect(await rows(ui)).toEqual([])
-  expect((await ui.find({ type: 'Text', text: /No artifact/ }))?.text).toBe('No artifact on the shelf matches “plan”.')
+  expect((await ui.find({ type: 'Text', text: /No artifact/ }))?.text).toBe('No artifact on the shelf matches “budget”.')
   await ui.unmount()
 })
 
@@ -236,8 +302,7 @@ test('a tag query offers no tag rows', async ($, on) => {
   const { seen, clock } = world(on)
   await openShelf($, clock)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.input({ key: 'query', text: '#q3', kind: 'change' })
-  await clock.advance(100)
+  await type(ui, clock, '#q3')
   expect(seen.searches.at(-1)).toEqual(['#q3'])
   expect(await rows(ui)).toEqual([])
   await ui.unmount()
@@ -247,28 +312,122 @@ test('a word that starts with hyphens is searched without them', async ($, on) =
   const { seen, clock } = world(on)
   await openShelf($, clock)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.input({ key: 'query', text: '--notes -h', kind: 'change' })
-  await clock.advance(100)
+  await type(ui, clock, '--notes -h')
   expect(seen.searches.at(-1)).toEqual(['notes', 'h'])
   await ui.unmount()
 })
 
-test('↩ inserts the selected row’s mention, a duplicate title by the -2 the picker gave', async ($, on) => {
+// MARK: - the join
+
+const resource = (uri: string, name: string, description: string): Resource => ({ server: 'shelf', uri, name, description })
+const row = (title: string, described: string) => ({ title, described })
+
+test('the join: a unique name, a shared one told by its description, and none or a tie gives nothing', () => {
+  const listed = [
+    resource('pricing-review', 'Pricing review', 'Pricing review · #q3 · 30 Nov'),
+    resource('notes', 'Notes', 'Notes · 20 Nov'),
+    resource('notes-2', 'Notes', 'Notes · #team · 25 Nov'),
+    resource('plan', 'Plan', 'Plan · 1 Nov'),
+    resource('plan-2', 'Plan', 'Plan · 1 Nov'),
+  ]
+  // One resource has the name: it is the row's, whatever its description says.
+  expect(resourceFor(row('Pricing review', 'Pricing review · 2 Dec'), listed)?.uri).toBe('pricing-review')
+  // Several have it: the description decides, wherever the match is listed.
+  expect(resourceFor(row('Notes', 'Notes · #team · 25 Nov'), listed)?.uri).toBe('notes-2')
+  expect(resourceFor(row('Notes', 'Notes · 20 Nov'), listed)?.uri).toBe('notes')
+  expect(resourceFor(row('Notes', 'Notes · #team · 25 Nov'), [...listed].reverse())?.uri).toBe('notes-2')
+  // Several have it and none, or more than one, has the description.
+  expect(resourceFor(row('Notes', 'Notes · 1 Dec'), listed)).toBeUndefined()
+  expect(resourceFor(row('Plan', 'Plan · 1 Nov'), listed)).toBeUndefined()
+  // Nothing has the name.
+  expect(resourceFor(row('Draft', 'Draft · 10 Nov'), listed)).toBeUndefined()
+  expect(resourceFor(row('Notes', 'Notes · 20 Nov'), [])).toBeUndefined()
+})
+
+test('↩ inserts Claude Code’s mention of a unique name', async ($, on) => {
   const { seen, clock } = world(on)
   await openShelf($, clock)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.input({ key: 'query', text: 'notes', kind: 'change' })
-  await clock.advance(100)
+  await ui.input({ key: 'query', text: '' })
+  expect(seen.filled).toEqual(['@shelf:pricing-review '])
+  expect(seen.closed).toBe(1)
+  // The list read when the pane opened served the pick.
+  expect(seen.listings).toEqual(['shelf'])
+})
+
+test('↩ tells two artifacts of one name apart by their descriptions', async ($, on) => {
+  const { seen, clock } = world(on)
+  await openShelf($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await type(ui, clock, 'notes')
   await ui.input({ key: 'query', text: 'notes' })
   expect(seen.filled).toEqual(['@shelf:notes-2 '])
-  expect(seen.closed).toBe(1)
 })
+
+test('a row pressed inserts its own mention, the other of the two names', async ($, on) => {
+  const { seen, clock } = world(on)
+  await openShelf($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'row-B2' })
+  expect(seen.filled).toEqual(['@shelf:notes '])
+})
+
+test('a row no resource is, or two are, inserts its link and title', async ($, on) => {
+  const { seen, clock } = world(on)
+  await openShelf($, clock)
+  let ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row-E5' })
+  await ui.unmount()
+  await openShelf($, clock)
+  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await type(ui, clock, 'plan')
+  await ui.press({ key: 'row-G7' })
+  expect(seen.filled).toEqual(['sediment://a/e5 “Draft” ', 'sediment://a/g7 “Plan” '])
+})
+
+test('a join that misses lists the resources again once, and a list over 10 s old is read again', async ($, on) => {
+  const { seen, clock, options } = world(on, { unlisted: ['A1'] })
+  await openShelf($, clock)
+  expect(seen.listings.length).toBe(1)
+  // The picker has listed the new page since the pane read its list.
+  options.unlisted = []
+  let ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row-A1' })
+  expect(seen.filled).toEqual(['@shelf:pricing-review '])
+  expect(seen.listings.length).toBe(2)
+  await ui.unmount()
+  // A hit on a list under 10 s old reads nothing.
+  await openShelf($, clock)
+  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row-C3' })
+  expect(seen.listings.length).toBe(2)
+  await ui.unmount()
+  // Past 10 s, the pick reads the list again first.
+  await openShelf($, clock)
+  await clock.advance(10_001)
+  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row-C3' })
+  expect(seen.listings.length).toBe(3)
+  expect(seen.filled).toEqual(['@shelf:pricing-review ', '@shelf:notes-2 ', '@shelf:notes-2 '])
+  await ui.unmount()
+})
+
+test('a list still missing the row after a second read inserts the link, and reads no third', async ($, on) => {
+  const { seen, clock } = world(on, { unlisted: ['A1'] })
+  await openShelf($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row-A1' })
+  expect(seen.filled).toEqual(['sediment://a/a1 “Pricing review” '])
+  expect(seen.listings.length).toBe(2)
+})
+
+// MARK: - the pane
 
 test('↑ ↓ step through the rows and hold at the first and the last', () => {
   // The kit can't press a key into a pane (`ui.key` is the terminal's), so
   // the step the hook applies is read directly.
-  const row = (id: string): ShelfRow => ({ id, uri: id, title: id, fileName: `${id}.html`, facts: '' })
-  const view = { ...EMPTY, phase: 'ready' as const, rows: [row('a'), row('b'), row('c')] }
+  const one = (id: string): ShelfRow => ({ id, link: id, title: id, fileName: `${id}.html`, facts: '', described: id })
+  const view = { ...EMPTY, phase: 'ready' as const, rows: [one('a'), one('b'), one('c')] }
   expect(stepped(view, -1)).toBe(view)
   expect(stepped(view, 1).selected).toBe(1)
   expect(stepped(stepped(stepped(view, 1), 1), 1).selected).toBe(2)
@@ -278,16 +437,8 @@ test('↑ ↓ step through the rows and hold at the first and the last', () => {
   expect(firstShown({ ...view, selected: 0 }, 2)).toBe(0)
 })
 
-test('a row pressed inserts its own mention', async ($, on) => {
+test('the selected row shows its first words from read once the selection rests', async ($, on) => {
   const { seen, clock } = world(on)
-  await openShelf($, clock)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'row-A1' })
-  expect(seen.filled).toEqual(['@shelf:pricing-review '])
-})
-
-test('the selected row shows its first words once the selection rests', async ($, on) => {
-  const { clock } = world(on)
   await openShelf($, clock)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -295,19 +446,29 @@ test('the selected row shows its first words once the selection rests', async ($
     await clock.advance(150)
     expect((await ui.find({ type: 'Text', text: /page\./ }))?.text).toBe('The pricing review page.')
     // A new query selects its first row, and that row's words follow.
-    await ui.input({ key: 'query', text: 'notes', kind: 'change' })
-    await clock.advance(100)
+    await type(ui, clock, 'notes')
     expect(await ui.find({ type: 'Text', text: /page\./ })).toBeUndefined()
     await clock.advance(150)
     expect((await ui.find({ type: 'Text', text: /page\./ }))?.text).toBe('The notes page.')
     await ui.unmount()
     await openShelf($, clock)
   }
+  expect(seen.reads).toEqual(['sediment://a/a1', 'sediment://a/c3', 'sediment://a/a1', 'sediment://a/c3'])
+})
+
+test('a file not on this Mac says so where the excerpt would be', async ($, on) => {
+  const { clock } = world(on, { bodies: { A1: null } })
+  await openShelf($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await clock.advance(150)
+  expect((await ui.find({ type: 'Text', text: /sync provider/ }))?.text).toBe(
+    'Your sync provider hasn’t downloaded this artifact to this Mac yet.',
+  )
+  await ui.unmount()
 })
 
 test('the excerpt never opens with the title the row already shows', () => {
-  const read = (body: string) => `Pricing memo\nPath: /Shelf/pricing-memo.html\n\n${body}`
-  const strip = (body: string) => excerptOf(read(body), 'Pricing memo', 'pricing-memo.html')
+  const strip = (body: string) => excerptOf(body, 'Pricing memo', 'pricing-memo.html')
   // The page's <title>, then its <h1>.
   expect(strip('Pricing memo Pricing memo This page is about margins.')).toBe('This page is about margins.')
   // The title, then the file name, with or without `.html`.
@@ -340,7 +501,7 @@ test('a page that is only its title shows no excerpt line at all', async ($, on)
     // where the excerpt would go: the keys line follows the rows.
     expect(texts.filter(text => text.includes('Pricing review'))).toEqual(['› Pricing review'])
     expect(texts.at(-1)).toBe('↑ ↓ Choose · ↩ Insert · ⎋ Close')
-    expect(texts.at(-2)).toBe(' 20 Nov')
+    expect(texts.at(-2)).toBe(' 10 Nov')
     await ui.unmount()
   }
 })
@@ -380,51 +541,32 @@ test('with Sediment quit the pane says so, launches nothing, and fills in once i
     expect(await rows(ui)).toEqual([])
     await ui.unmount()
   }
-  expect(seen.searches.length).toBe(1)
+  expect(seen.argvs.filter(argv => argv[1] === 'search').length).toBe(1)
   await clock.advance(2_000)
-  expect(seen.searches.length).toBe(2)
+  expect(seen.argvs.filter(argv => argv[1] === 'search').length).toBe(2)
   // Sediment opens: the next ask lists the shelf, and the asking stops.
   options.sediment = 'running'
   await clock.advance(2_000)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await rows(ui)).toEqual(['› Pricing review 30 Nov · #pricing #q3', '  Notes 25 Nov', '  Notes 20 Nov'])
+  expect((await rows(ui)).length).toBe(4)
   await ui.unmount()
   await clock.advance(10_000)
-  expect(seen.searches.length).toBe(3)
+  expect(seen.argvs.filter(argv => argv[1] === 'search').length).toBe(3)
 })
 
-test('every search carries --no-launch', async ($, on) => {
-  const argvs: string[][] = []
-  on('process.run', (_, e) => {
-    argvs.push([...e.argv])
-    return { value: { exitCode: 2, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('mcp.connect', () => ({ value: { isConnected: true, server: 'shelf' } }))
-  const clock = mock.clock(on, { now: NOW })
+test('every call that reaches Sediment carries --no-launch', async ($, on) => {
+  const { seen, clock } = world(on)
   await openShelf($, clock)
-  const searches = argvs.filter(argv => argv[1] === 'search')
-  expect(searches.length).toBe(1)
-  expect(searches.every(argv => argv.includes('--no-launch'))).toBe(true)
-  expect(argvs.filter(argv => argv[1] === 'mcp').every(argv => argv.join(' ') === 'sediment mcp --picker')).toBe(true)
+  await clock.advance(150)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await type(ui, clock, 'notes')
+  await clock.advance(150)
+  const reaching = seen.argvs.filter(argv => argv[0] === 'sediment' && argv[1] !== '--version')
+  expect(reaching.map(argv => argv[1])).toEqual(['search', 'read', 'search', 'read'])
+  expect(reaching.every(argv => argv.includes('--no-launch') && argv.includes('--json'))).toBe(true)
 })
 
-test('without the shelf server the pane says how to connect it, and shows nothing to pick', async ($, on) => {
-  const { seen, clock } = world(on, { connected: false })
-  await openShelf($, clock)
-  expect(seen.searches).toEqual([])
-  for (const surface of SURFACES) {
-    const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /isn’t connected/ }))?.text).toBe(
-      'Claude Code isn’t connected to your shelf. Run this in a terminal, then restart Claude Code:',
-    )
-    expect((await ui.find({ type: 'Text', text: /claude mcp add/ }))?.text).toBe(
-      'claude mcp add --scope user shelf -- sediment mcp --picker',
-    )
-    expect(await ui.find({ type: 'Input' })).toBeUndefined()
-    await ui.unmount()
-  }
-})
+// MARK: - Sediment itself
 
 test('without the sediment command the pane says so', async ($, on) => {
   const { clock } = world(on, { sediment: 'missing' })
@@ -439,12 +581,90 @@ test('without the sediment command the pane says so', async ($, on) => {
   }
 })
 
-test('a sediment from before the picker named its ids says to update', async ($, on) => {
-  const { clock } = world(on, { withIds: false })
+for (const version of ['withoutRead', 'plain'] as const) {
+  test(`a Sediment whose --version --json is ${version === 'plain' ? 'not JSON' : 'without read'} says to update, and searches nothing`, async ($, on) => {
+    const { seen, clock } = world(on, { version })
+    await openShelf($, clock)
+    for (const surface of SURFACES) {
+      const ui = await $.ui.mount({ ...PANE, surface })
+      expect((await ui.find({ type: 'Text', text: /older/ }))?.text).toBe(
+        'This Sediment is older than /shelf. Update Sediment, then open /shelf again.',
+      )
+      expect(await ui.find({ type: 'Input' })).toBeUndefined()
+      await ui.unmount()
+    }
+    expect(seen.searches).toEqual([])
+    expect(seen.listings).toEqual([])
+  })
+}
+
+// MARK: - without the picker server
+
+test('without the shelf server the pane says so in one line, lists the shelf, and ↩ inserts the link', async ($, on) => {
+  const { seen, clock } = world(on, { connected: false })
+  await openShelf($, clock)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: /isn’t connected/ }))?.text).toBe(
+      'Claude Code isn’t connected to your shelf, so ↩ inserts the artifact’s link.',
+    )
+    expect(await ui.find({ type: 'Button', key: 'connect' })).toBeDefined()
+    expect((await rows(ui)).length).toBe(4)
+    expect((await ui.findAll({ type: 'Text' })).at(-1)?.text).toBe('↑ ↓ Choose · ↩ Insert link · ⇥ ↩ Connect… · ⎋ Close')
+    await ui.unmount()
+  }
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.input({ key: 'query', text: '' })
+  expect(seen.filled).toEqual(['sediment://a/a1 “Pricing review” '])
+  // Nothing was listed, nothing asked, nothing run but sediment.
+  expect(seen.listings).toEqual([])
+  expect(seen.asked).toEqual([])
+  expect(seen.argvs.filter(argv => argv[0] !== 'sediment')).toEqual([])
+})
+
+test('Connect… asks first, and a no runs nothing', async ($, on) => {
+  const { seen, clock } = world(on, { connected: false, answer: 'Not now' })
   await openShelf($, clock)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /older/ }))?.text).toBe(
-    'This sediment command is older than /shelf. Update Sediment, then open /shelf again.',
+  await ui.press({ key: 'connect' })
+  expect(seen.asked).toEqual([
+    'Run “claude mcp add --scope user shelf -- sediment mcp --picker” to connect Claude Code to your shelf in every project?',
+  ])
+  expect(seen.argvs.filter(argv => argv[0] === 'claude')).toEqual([])
+  expect(await ui.find({ type: 'Button', key: 'connect' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a yes to Connect… runs claude mcp add, then says it takes a new session', async ($, on) => {
+  const { seen, clock } = world(on, { connected: false })
+  await openShelf($, clock)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(seen.argvs.filter(argv => argv[0] === 'claude')).toEqual([])
+    await ui.press({ key: 'connect' })
+    expect(seen.argvs.filter(argv => argv[0] === 'claude')).toEqual([
+      ['claude', 'mcp', 'add', '--scope', 'user', 'shelf', '--', 'sediment', 'mcp', '--picker'],
+    ])
+    expect((await ui.find({ type: 'Text', text: /next session/ }))?.text).toBe(
+      'Claude Code connects to your shelf in its next session. Until then, ↩ inserts the artifact’s link.',
+    )
+    expect(await ui.find({ type: 'Button', key: 'connect' })).toBeUndefined()
+    await ui.unmount()
+    await openShelf($, clock)
+    seen.argvs.length = 0
+  }
+})
+
+test('a claude mcp add that fails gives the command to run by hand', async ($, on) => {
+  const { clock } = world(on, { connected: false, adds: false })
+  await openShelf($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'connect' })
+  expect((await ui.find({ type: 'Text', text: /couldn’t connect/ }))?.text).toBe(
+    'Claude Code couldn’t connect to your shelf. Run this in a terminal, then start a new Claude Code session:',
+  )
+  expect((await ui.find({ type: 'Text', text: /^claude mcp add/ }))?.text).toBe(
+    'claude mcp add --scope user shelf -- sediment mcp --picker',
   )
   await ui.unmount()
 })

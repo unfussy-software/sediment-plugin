@@ -1,17 +1,17 @@
-// What the /shelf pane asks `sediment`, and how it reads the answers.
+// What the /shelf pane asks, and how it reads the answers.
 //
-// Two sources, each with one job. `sediment search` ranks: Search…'s answer,
-// best first, at most 20 rows. The picker server, `sediment mcp --picker`,
-// names: each resource's URI is the mention the `@` menu would insert, and
-// its `_meta["sediment/id"]` is the artifact it names, so a search row joins
-// to its URI by id and the naming rule (slug, `-2`, the 40-character cap)
-// stays in SedimentWire alone. A row the picker doesn't list — the Archive,
-// the Trash, an artifact still settling — has no URI and is left out.
+// The shelf comes through the `sediment` command alone, by Sediment's
+// integration contract (contract/README.md at this repository's root):
+// `--version --json` says whether this Sediment has what the pane needs,
+// `search` ranks (Search…'s answer, best first, at most 20 rows), and `read`
+// gives the selected row's text. Every call carries `--no-launch` but
+// `--version`, which the command answers alone, with Sediment quit too.
 //
-// The picker child is one-shot. `$.process` writes a child's standard input
-// once and closes it, so there is no dialogue to hold open: each exchange
-// starts `sediment mcp --picker`, sends every request at once, and reads the
-// replies as the child exits on end of input. Nothing outlives a call.
+// The mention is Claude Code's own: the `@shelf:<uri>` its `@` menu inserts
+// for the picker server, `sediment mcp --picker`. The pane never spells a
+// URI. It asks Claude Code what the server lists, through Claude Code's
+// ListMcpResourcesTool, and joins a row to one resource by name, then by
+// description (`resourceFor`). A row that joins to none inserts its link.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -19,14 +19,14 @@ import type { ShelfRow } from '../types'
 
 /** What `$.mcp.connect` and `claude mcp add` call the picker server. */
 export const SERVER = 'shelf'
-/** Where a resource's artifact id is, in its `_meta` (SED-351). */
-export const ID_META_KEY = 'sediment/id'
+/** What connects it, run only once the person has said yes. */
+export const CONNECT_ARGV = ['claude', 'mcp', 'add', '--scope', 'user', SERVER, '--', 'sediment', 'mcp', '--picker']
+/** The commands of the contract the pane needs (`features`). */
+export const FEATURES = ['search', 'read']
 /** How long one `sediment` call may take before it counts as failed. */
 const TIMEOUT_MS = 10_000
-/** How many times a listing that moved while it was paged is cut again. */
-const LISTING_ATTEMPTS = 3
-/** At most this many pages: 20 is as many as Claude Code itself follows. */
-const MAX_PAGES = 50
+/** How long `claude mcp add` may take. */
+const CONNECT_TIMEOUT_MS = 30_000
 /** How much of a page's text the excerpt shows. */
 const EXCERPT_CHARACTERS = 280
 
@@ -39,8 +39,19 @@ export type Failure =
 
 export type Outcome<T> = { ok: true; value: T } | ({ ok: false } & Failure)
 
-/** One `search` row the pane can show, before it is joined to a URI. */
-export type SearchHit = { id: string; title: string; fileName: string; facts: string }
+// MARK: - the capability check
+
+/**
+ * Whether this `sediment` has every command in FEATURES. No JSON, or a
+ * command missing from `features`, is a Sediment older than /shelf.
+ */
+export async function capable($: EngineInterface): Promise<Outcome<true>> {
+  const ran = await run($, ['sediment', '--version', '--json'])
+  if (!ran.ok) return ran
+  const features = parse(ran.value.stdout)?.features
+  const has = Array.isArray(features) && FEATURES.every(feature => features.includes(feature))
+  return ran.value.exitCode === 0 && has ? { ok: true, value: true } : { ok: false, phase: 'older' }
+}
 
 // MARK: - search
 
@@ -57,47 +68,61 @@ export function searchArgv(query: string): string[] {
   return ['sediment', 'search', ...words, '--json', '--no-launch']
 }
 
-/** Search…'s rows for `query`, artifacts alone: a tag row is not pickable. */
+/**
+ * Search…'s rows for `query`, artifacts alone: a tag row, or a kind this
+ * pane doesn't know, is not pickable. A row with no link yet is still
+ * settling, and joins the list once it has one.
+ */
 export async function search(
   $: EngineInterface,
   query: string,
   now: number,
-): Promise<Outcome<SearchHit[]>> {
+): Promise<Outcome<ShelfRow[]>> {
   const ran = await run($, searchArgv(query))
   if (!ran.ok) return ran
   const { exitCode, stdout, stderr } = ran.value
   if (exitCode !== 0) return refusal(stderr)
-  const reply = parse(stdout)
-  const rows = reply?.search?.rows
+  const rows = parse(stdout)?.search?.rows
   if (!Array.isArray(rows)) {
     return { ok: false, phase: 'failed', message: 'Sediment answered in a way this pane doesn’t read; update Sediment.' }
   }
-  const hits: SearchHit[] = []
+  const hits: ShelfRow[] = []
   for (const row of rows) {
-    if (row?.kind !== 'artifact' || typeof row.id !== 'string') continue
+    if (row?.kind !== 'artifact' || typeof row.id !== 'string' || typeof row.link !== 'string') continue
     const fileName = typeof row.file_name === 'string' ? row.file_name : ''
     const title = typeof row.title === 'string' && row.title !== '' ? row.title : fileName
-    hits.push({ id: row.id, title, fileName, facts: facts(row, now) })
+    hits.push({ id: row.id, link: row.link, title, fileName, facts: facts(row, now), described: described(title, row, now) })
   }
   return { ok: true, value: hits }
 }
 
 /** The muted line under a title: the day it last changed, then its tags. */
 export function facts(row: { modified_at?: unknown; tags?: unknown }, now: number): string {
-  const parts: string[] = []
-  if (typeof row.modified_at === 'string') {
-    const date = new Date(row.modified_at)
-    if (!Number.isNaN(date.getTime())) parts.push(day(date, new Date(now)))
-  }
-  if (Array.isArray(row.tags) && row.tags.length > 0) {
-    parts.push(row.tags.map(tag => `#${String(tag)}`).join(' '))
-  }
-  return parts.join(' · ')
+  return [dayOf(row, now), tagsOf(row)].filter(part => part !== '').join(' · ')
+}
+
+/**
+ * How the picker describes the artifact: its name, its tags, the day it
+ * last changed, joined by " · " (`MCPPickerResource.description` in
+ * Sediment). Only a tie-break between resources that share a name.
+ */
+export function described(name: string, row: { modified_at?: unknown; tags?: unknown }, now: number): string {
+  return [name, tagsOf(row), dayOf(row, now)].filter(part => part !== '').join(' · ')
+}
+
+function tagsOf(row: { tags?: unknown }): string {
+  return Array.isArray(row.tags) ? row.tags.map(tag => `#${String(tag)}`).join(' ') : ''
+}
+
+function dayOf(row: { modified_at?: unknown }, now: number): string {
+  if (typeof row.modified_at !== 'string') return ''
+  const date = new Date(row.modified_at)
+  return Number.isNaN(date.getTime()) ? '' : day(date, new Date(now))
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** "30 Nov", or "30 Nov 2025" before this year: the picker's own spelling. */
+/** "30 Nov", or "30 Nov 2025" before this year, in this Mac's time zone: the picker's own spelling. */
 export function day(date: Date, now: Date): string {
   const short = `${date.getDate()} ${MONTHS[date.getMonth()]}`
   return date.getFullYear() === now.getFullYear() ? short : `${short} ${date.getFullYear()}`
@@ -107,106 +132,41 @@ export function day(date: Date, now: Date): string {
 function refusal(stderr: string): Outcome<never> {
   const error = parse(stderr)?.error
   if (error?.code === 'app_unavailable' && error.retryable === true) return { ok: false, phase: 'notRunning' }
-  const said = [error?.message, error?.hint].filter(part => typeof part === 'string')
+  const said = [error?.message, error?.hint].filter(part => typeof part === 'string' && part !== '')
   const message = said.length > 0 ? said.join(' ') : 'Sediment couldn’t answer; try /shelf again.'
   return { ok: false, phase: 'failed', message }
 }
 
-// MARK: - the picker
+// MARK: - read
 
-/** The picker's names, by artifact id: what a pick inserts. */
-export type Listing = Record<string, string>
+/** What `read` gave for a row: its first words, or why there are none on this Mac. */
+export type Excerpt = { kind: 'text'; text: string } | { kind: 'notDownloaded' } | { kind: 'noText' }
 
-const INITIALIZE = {
-  jsonrpc: '2.0',
-  id: 1,
-  method: 'initialize',
-  params: {
-    protocolVersion: '2025-06-18',
-    capabilities: {},
-    clientInfo: { name: 'sediment-shelf', version: '0.1.0' },
-  },
-}
-const INITIALIZED = { jsonrpc: '2.0', method: 'notifications/initialized' }
-
-/**
- * Every URI the picker lists, by artifact id. One exchange lists the first
- * page; while a page names a `nextCursor`, the next exchange lists the first
- * page again — the child's own copy, which a cursor reads from — and then
- * the page at that cursor. A first page that differs from the last
- * exchange's means the shelf moved under the paging, so it starts again.
- */
-export async function listing($: EngineInterface): Promise<Outcome<Listing>> {
-  for (let attempt = 0; attempt < LISTING_ATTEMPTS; attempt += 1) {
-    const byId: Listing = {}
-    let firstPage: string | undefined
-    let cursor: string | undefined
-    let listed = 0
-    let moved = false
-    for (let page = 0; page < MAX_PAGES; page += 1) {
-      const requests: object[] = [INITIALIZE, INITIALIZED, { jsonrpc: '2.0', id: 2, method: 'resources/list' }]
-      if (cursor !== undefined) {
-        requests.push({ jsonrpc: '2.0', id: 3, method: 'resources/list', params: { cursor } })
-      }
-      const replies = await exchange($, requests)
-      if (!replies.ok) return replies
-      const first = replies.value.get(2)?.result
-      const resources = first?.resources
-      if (!Array.isArray(resources)) return pickerSilent()
-      const signature = resources.map((resource: { uri?: unknown }) => String(resource?.uri)).join('\n')
-      if (firstPage === undefined) firstPage = signature
-      else if (signature !== firstPage) {
-        moved = true
-        break
-      }
-      const current = cursor === undefined ? first : replies.value.get(3)?.result
-      if (!Array.isArray(current?.resources)) return pickerSilent()
-      for (const resource of current.resources) {
-        listed += 1
-        const id = resource?._meta?.[ID_META_KEY]
-        if (typeof id === 'string' && typeof resource.uri === 'string') byId[id] = resource.uri
-      }
-      cursor = typeof current.nextCursor === 'string' ? current.nextCursor : undefined
-      if (cursor === undefined) break
-    }
-    if (moved) continue
-    // Resources with no id at all: a `sediment` from before SED-351.
-    if (listed > 0 && Object.keys(byId).length === 0) return { ok: false, phase: 'older' }
-    return { ok: true, value: byId }
-  }
-  return { ok: false, phase: 'failed', message: 'Your shelf kept changing while Sediment listed it; try /shelf again.' }
+export function readArgv(link: string): string[] {
+  return ['sediment', 'read', link, '--json', '--no-launch']
 }
 
-/**
- * The first words of the row's page, as the picker hands them to an agent:
- * its read is the title, the path and the link, a blank line, then the
- * text. With no text on this Mac, the read's last line says why.
- */
+/** The row's first words, from `read`; nothing when the read is refused. */
 export async function excerpt(
   $: EngineInterface,
-  row: { uri: string; title: string; fileName: string },
-): Promise<string | undefined> {
-  const replies = await exchange($, [
-    INITIALIZE,
-    INITIALIZED,
-    { jsonrpc: '2.0', id: 2, method: 'resources/read', params: { uri: row.uri } },
-  ])
-  if (!replies.ok) return undefined
-  const text = replies.value.get(2)?.result?.contents?.[0]?.text
-  return typeof text === 'string' ? excerptOf(text, row.title, row.fileName) : undefined
+  row: Pick<ShelfRow, 'link' | 'title' | 'fileName'>,
+): Promise<Excerpt | undefined> {
+  const ran = await run($, readArgv(row.link))
+  if (!ran.ok || ran.value.exitCode !== 0) return undefined
+  const text = parse(ran.value.stdout)?.text
+  if (typeof text?.content === 'string') return { kind: 'text', text: excerptOf(text.content, row.title, row.fileName) }
+  if (text?.content !== null) return undefined
+  // A reason this pane doesn't know reads as no text on this Mac.
+  return text.unavailable === 'not_downloaded' ? { kind: 'notDownloaded' } : { kind: 'noText' }
 }
 
 /**
- * The text after the read's header, its leading title left out, cut to
- * EXCERPT_CHARACTERS; `""` when nothing is left. The row above already
- * shows the title, and a page's text usually opens with it twice, its
- * `<title>` then its `<h1>`.
+ * The text with its leading title left out, cut to EXCERPT_CHARACTERS; `""`
+ * when nothing is left. The row above already shows the title, and a page's
+ * text usually opens with it twice, its `<title>` then its `<h1>`.
  */
-export function excerptOf(read: string, title: string, fileName: string): string {
-  const blank = read.indexOf('\n\n')
-  const lines = read.trimEnd().split('\n')
-  const body = blank >= 0 ? read.slice(blank + 2) : (lines[lines.length - 1] ?? '')
-  const flat = withoutLeadingNames(collapsed(body), [title, fileName, fileName.replace(/\.html?$/i, '')])
+export function excerptOf(content: string, title: string, fileName: string): string {
+  const flat = withoutLeadingNames(collapsed(content), [title, fileName, fileName.replace(/\.html?$/i, '')])
   if (flat.length <= EXCERPT_CHARACTERS) return flat
   const cut = flat.slice(0, EXCERPT_CHARACTERS)
   const space = cut.lastIndexOf(' ')
@@ -237,22 +197,63 @@ export function withoutLeadingNames(text: string, names: string[]): string {
   }
 }
 
-/** Starts the picker, sends `requests` as lines, and keys its replies by id. */
-async function exchange($: EngineInterface, requests: object[]): Promise<Outcome<Map<unknown, any>>> {
-  const stdin = requests.map(request => JSON.stringify(request)).join('\n') + '\n'
-  const ran = await run($, ['sediment', 'mcp', '--picker'], stdin)
-  if (!ran.ok) return ran
-  const replies = new Map<unknown, any>()
-  for (const line of ran.value.stdout.split('\n')) {
-    const message = parse(line)
-    // A notice (`list_changed`) carries no id and answers nothing.
-    if (message !== undefined && message.id !== undefined) replies.set(message.id, message)
+// MARK: - the mention
+
+/** One resource as Claude Code lists it for the picker server. */
+export type Resource = { server: string; uri: string; name: string; description: string }
+
+/**
+ * What Claude Code lists for `server`, through its own ListMcpResourcesTool,
+ * the list its `@` menu draws; nothing when the call is refused or fails.
+ */
+export async function resources($: EngineInterface, server: string): Promise<Resource[] | undefined> {
+  try {
+    const listed = await $.tool.call({ tool: 'ListMcpResourcesTool', server })
+    const result: unknown = listed.deny === undefined && listed.isError !== true ? listed.result : undefined
+    if (!Array.isArray(result)) return undefined
+    const found: Resource[] = []
+    for (const one of result) {
+      if (typeof one?.uri !== 'string' || typeof one.name !== 'string') continue
+      found.push({
+        server: typeof one.server === 'string' ? one.server : server,
+        uri: one.uri,
+        name: one.name,
+        description: typeof one.description === 'string' ? one.description : '',
+      })
+    }
+    return found
+  } catch {
+    return undefined
   }
-  return { ok: true, value: replies }
 }
 
-function pickerSilent(): Outcome<never> {
-  return { ok: false, phase: 'failed', message: 'Sediment’s picker didn’t answer; try /shelf again.' }
+/**
+ * The one resource that is this row's: the resource named for its title,
+ * or, among several so named, the one whose description is the row's.
+ * Nothing when no resource, or more than one, is left.
+ */
+export function resourceFor(row: Pick<ShelfRow, 'title' | 'described'>, listed: readonly Resource[]): Resource | undefined {
+  const named = listed.filter(resource => resource.name === row.title)
+  if (named.length === 1) return named[0]
+  const matched = named.filter(resource => resource.description === row.described)
+  return matched.length === 1 ? matched[0] : undefined
+}
+
+/** What ↩ inserts: Claude Code's mention of the resource, else the row's link and title. */
+export function mention(row: Pick<ShelfRow, 'link' | 'title'>, resource: Resource | undefined): string {
+  return resource === undefined ? `${row.link} “${row.title}”` : `@${resource.server}:${resource.uri}`
+}
+
+// MARK: - connecting
+
+/** Runs CONNECT_ARGV: true once Claude Code says it added the server. */
+export async function connect($: EngineInterface): Promise<boolean> {
+  try {
+    const ran = await $.process.run(CONNECT_ARGV, { timeoutMs: CONNECT_TIMEOUT_MS })
+    return ran.exitCode === 0
+  } catch {
+    return false
+  }
 }
 
 // MARK: - the process
@@ -263,10 +264,9 @@ type Ran = { exitCode: number; stdout: string; stderr: string }
  * `argv` once. The call rejects when the command can't start, which is
  * `sediment` not being found, or when it outlives its timeout.
  */
-async function run($: EngineInterface, argv: string[], stdin?: string): Promise<Outcome<Ran>> {
+async function run($: EngineInterface, argv: string[]): Promise<Outcome<Ran>> {
   try {
-    const init = stdin === undefined ? { timeoutMs: TIMEOUT_MS } : { stdin, timeoutMs: TIMEOUT_MS }
-    const ran = await $.process.run(argv, init)
+    const ran = await $.process.run(argv, { timeoutMs: TIMEOUT_MS })
     return { ok: true, value: ran }
   } catch (error) {
     if (/time/i.test(String(error instanceof Error ? error.message : error))) {
@@ -282,14 +282,4 @@ function parse(text: string): any {
   } catch {
     return undefined
   }
-}
-
-/** A search hit with the picker's URI, or nothing when the picker lists none. */
-export function joined(hits: SearchHit[], byId: Listing): ShelfRow[] {
-  const rows: ShelfRow[] = []
-  for (const hit of hits) {
-    const uri = byId[hit.id]
-    if (uri !== undefined) rows.push({ ...hit, uri })
-  }
-  return rows
 }
