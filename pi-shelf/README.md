@@ -31,11 +31,11 @@ To try it once without installing, run `pi -e ~/.pi/sediment-plugin/pi-shelf`.
 ```
 
 Pi lists the pages on your shelf that match, best first, with their dates and
-tags. Choose one with the arrow keys and press Return. Its title, its link and
-its text go into the prompt editor at the cursor, after anything you already
-typed. A long page shows as one line, such as `[paste #1 +312 lines]`, and
-goes in whole when you send. Press Escape in the list to leave the prompt as
-it was.
+tags. Choose one with the arrow keys and press Return. The prompt editor then
+holds a line with the page's title and link, and the page's text below it,
+with the cursor at the end for your question. A long page's text shows as one
+line, such as `[paste #1 +312 lines]`, and goes in whole when you send. Press
+Escape in the list to leave the prompt empty.
 
 `/shelf` with no words lists your 20 most recent pages.
 

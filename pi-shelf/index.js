@@ -25,8 +25,16 @@ export default function piShelf(pi) {
         const chosen = await ctx.ui.select(title, labels);
         if (chosen === undefined) return; // Escape: the person changed their mind.
         const page = await read(run, rows[labels.indexOf(chosen)]);
-        // Pasted, not set: it keeps what you already typed, and Pi folds a long page into one line.
-        ctx.ui.pasteToEditor(forPrompt(page));
+        const { header, body } = forPrompt(page);
+        if (ctx.mode === "tui") {
+          // The header as text, so you see which page it is; the body pasted,
+          // so Pi folds a long page into one line and sends it whole.
+          ctx.ui.setEditorText(header);
+          ctx.ui.pasteToEditor(body);
+        } else {
+          // Elsewhere (RPC) a paste replaces the editor's text, so set it once.
+          ctx.ui.setEditorText(header + body);
+        }
         ctx.ui.notify(`“${page.title}” is in the prompt. Add your question, then send it.`, "info");
       } catch (error) {
         if (error instanceof Stop) {

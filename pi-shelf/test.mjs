@@ -24,7 +24,7 @@ function exec(command, args, env) {
 }
 
 /** Runs `/shelf <args>` once. `pick` chooses from the list: a row number, or null for Escape. */
-async function shelf(args, { pick = 1, env = process.env } = {}) {
+async function shelf(args, { pick = 1, env = process.env, mode = "tui" } = {}) {
   const seen = { list: null, editor: "", notes: [] };
   const commands = {};
   piShelf({
@@ -33,13 +33,14 @@ async function shelf(args, { pick = 1, env = process.env } = {}) {
   });
   const ctx = {
     hasUI: true,
-    mode: "tui",
+    mode,
     signal: undefined,
     ui: {
       select: async (title, options) => {
         seen.list = { title, options };
         return pick === null ? undefined : options[pick - 1];
       },
+      setEditorText: (text) => (seen.editor = text),
       pasteToEditor: (text) => (seen.editor += text),
       notify: (message, level) => seen.notes.push(`${level}: ${message}`),
     },
@@ -91,6 +92,9 @@ if (scenario === "ok") {
   expect("/shelf with no words", await shelf(""), ["list “Your shelf: recent pages”:", "1. Quarterly report"]);
   // Words starting # find tags, which aren't pages.
   expect("/shelf #finance", await shelf("#finance"), ["Words starting # find tags, not pages."]);
+  // Over RPC, where a paste replaces the editor's text, the page still goes in whole.
+  expect("/shelf over RPC", await shelf("quarterly", { mode: "rpc" }),
+    ["From my Sediment shelf, “Quarterly report”", "Quarterly numbers by region"]);
   // Without the sediment command, one plain line.
   expect("/shelf without the command", await shelf("quarterly", { env: { ...process.env, PATH: "/nonexistent" } }),
     ["The sediment command isn't installed."]);
