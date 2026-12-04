@@ -1,0 +1,19 @@
+{
+  "$schema": "../integration.schema.json",
+  "name": "cc-shelf",
+  "title": "/shelf for Claude Code",
+  "description": "Search your shelf in a pane beside the chat, read the start of each artifact, and mention the one you pick in your prompt.",
+  "tier": "first-party",
+  "status": "maintained",
+  "maintainer": { "name": "Unfussy Software", "github": "tmasjc" },
+  "contract": 1,
+  "harnesses": [
+    {
+      "harness": "claude-code",
+      "level": 4,
+      "tested_version": "2.1.335",
+      "tested_on": "2026-12-04",
+      "install": "In Claude Code, run /plugin marketplace add unfussy-software/sediment-plugin, then /plugin install cc-shelf@sediment."
+    }
+  ]
+}

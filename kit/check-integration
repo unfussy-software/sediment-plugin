@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Checks an integration against the rules every integration keeps.
+
+    kit/check-integration <folder> [<folder>...]   check these integrations
+    kit/check-integration --all                     every folder with an integration.json
+    kit/check-integration <folder> --scenario older one scenario only
+
+It runs the integration's own test, the `test` in its integration.json, once
+per scenario, with the kit's fake `sediment` first on PATH. Then it reads the
+calls the fake recorded and checks them against the rules. A folder with no
+`test` is checked by scripts/check.py alone, and this says so.
+
+In the not-installed scenario there is no `sediment` on PATH at all: not the
+fake, and not a real one installed on this machine. python3 and node stay
+reachable, the only runtimes a test may rely on.
+
+Python 3's standard library only. Sediment need not be installed.
+"""
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+KIT = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(KIT)
+FAKE = os.path.join(KIT, "fake-sediment")
+SCENARIOS = ["ok", "empty", "not-installed", "not-running", "older", "different-versions"]
+TIMEOUT = 60
+
+# The rules, in the words CONTRIBUTING.md uses. A failure names one.
+NO_LAUNCH = "pass --no-launch unless the person asked to open Sediment"
+SHELF_ONLY = "show a person the Shelf only, never the Archive or the Trash"
+THROUGH_COMMAND = "reach the shelf only through the sediment command, never the shelf folder or Sediment's files"
+CONTRACT_ONLY = "call only the contract's commands: --version, search, find and read, with --json"
+NOT_INSTALLED = "handle “Sediment's command isn't installed” with a plain line, never a crash"
+NOT_RUNNING = "handle “Sediment isn't running” with a plain line, never a crash"
+OLDER = "handle “this Sediment is older than the contract I need” with a plain line, never a crash"
+PASSES = "the integration's own test passes in every scenario"
+SCENARIO_RULE = {"ok": PASSES, "empty": PASSES, "not-installed": NOT_INSTALLED, "not-running": NOT_RUNNING,
+                 "older": OLDER, "different-versions": OLDER}
+# The runtimes a test may rely on (CONTRIBUTING.md). In not-installed they are
+# reached through wrappers, as the folder that holds them may hold sediment too.
+RUNTIMES = ("python3", "node")
+
+# Where Sediment keeps its own files, and the shelf's hidden folder. A path
+# like these in a call, or in an integration's code, reaches past the command.
+SEDIMENTS_FILES = re.compile(r"Library/(Group )?Containers/|(^|[/\"'\s])\.sediment/", re.IGNORECASE)
+IN_CODE = re.compile(SEDIMENTS_FILES.pattern + r"|Library/Mobile Documents/", re.IGNORECASE)
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+CRASH = re.compile(r"Traceback \(most recent call last\)|^panic:|UnhandledPromiseRejection|"
+                   r"^Uncaught |^\s+at .+\(.+:\d+:\d+\)$", re.MULTILINE)
+
+
+def check_call(argv, opens_sediment):
+    """The rules one recorded call breaks, as (rule, why) pairs."""
+    args = argv[1:]
+    flags = [a for a in args if a.startswith("--")]
+    words = [a for a in args if not a.startswith("--")]
+    broken = []
+    if any("archive" in f.lower() or "trash" in f.lower() for f in flags):
+        broken.append((SHELF_ONLY, "a flag asks for the Archive or the Trash"))
+    if any(SEDIMENTS_FILES.search(a) for a in args):
+        broken.append((THROUGH_COMMAND, "a path into Sediment's own files"))
+    if "--version" in flags:
+        if words or set(flags) - {"--version", "--json", "--no-launch"} or "--json" not in flags:
+            broken.append((CONTRACT_ONLY, "the capability check is `sediment --version --json`"))
+        return broken  # It answers alone and never starts Sediment.
+    command = words[0] if words else None
+    allowed = {"search": {"--json", "--no-launch"}, "find": {"--json", "--no-launch", "--text"},
+               "read": {"--json", "--no-launch"}}
+    if command not in allowed:
+        broken.append((CONTRACT_ONLY, f"`{command or '(no command)'}` isn't one of them"))
+    else:
+        extra = [f for f in flags if f not in allowed[command]
+                 and "archive" not in f.lower() and "trash" not in f.lower()]
+        if extra:
+            broken.append((CONTRACT_ONLY, f"{', '.join(extra)} isn't the contract's"))
+        if command != "read" and "--json" not in flags:
+            broken.append((CONTRACT_ONLY, f"`{command}` without --json prints text that can change"))
+    if "--no-launch" not in flags and not opens_sediment:
+        broken.append((NO_LAUNCH, "it lacks --no-launch"))
+    return broken
+
+
+def scan_code(folder):
+    """A heuristic: paths into Sediment's files or the shelf folder, in the code."""
+    found = []
+    for base, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in files:
+            if name.endswith(".md") or name == "integration.json":
+                continue
+            full = os.path.join(base, name)
+            try:
+                if os.path.getsize(full) > 1_000_000:
+                    continue
+                with open(full, encoding="utf-8") as handle:
+                    lines = handle.read().splitlines()
+            except (OSError, UnicodeDecodeError):
+                continue
+            for number, line in enumerate(lines, 1):
+                if IN_CODE.search(line):
+                    found.append(f"{os.path.relpath(full, folder)}:{number}: {line.strip()[:100]}")
+    return found
+
+
+def has_sediment(folder):
+    command = os.path.join(folder, "sediment")
+    return os.path.isfile(command) and os.access(command, os.X_OK)
+
+
+def without_sediment(path, bin_dir):
+    """PATH with no `sediment` on it, for the not-installed scenario.
+
+    It drops each folder that holds a `sediment`, and puts first a folder of
+    small wrappers that run python3 and node from where PATH found them.
+    """
+    os.makedirs(bin_dir, exist_ok=True)
+    for runtime in RUNTIMES:
+        found = shutil.which(runtime, path=path)
+        if found:
+            wrapper = os.path.join(bin_dir, runtime)
+            with open(wrapper, "w", encoding="utf-8") as handle:
+                handle.write(f'#!/bin/sh\nexec {shlex.quote(found)} "$@"\n')
+            os.chmod(wrapper, 0o755)
+    kept = [folder for folder in path.split(os.pathsep) if folder and not has_sediment(folder)]
+    return os.pathsep.join([bin_dir, *kept])
+
+
+def run_scenario(folder, test, scenario, workdir):
+    """Runs the test once; returns (exit code or None on timeout, output, calls)."""
+    log = os.path.join(workdir, f"calls-{scenario}.jsonl")
+    env = dict(os.environ)
+    if scenario == "not-installed":
+        path = without_sediment(env.get("PATH", ""), os.path.join(workdir, "runtimes"))
+    else:
+        path = os.path.join(workdir, "bin") + os.pathsep + env.get("PATH", "")
+    env.update({
+        "PATH": path,
+        "SEDIMENT_KIT_SCENARIO": scenario,
+        "SEDIMENT_KIT_LOG": log,
+        "SEDIMENT_KIT_CONTRACT": os.path.join(ROOT, "contract"),
+    })
+    cwd = os.path.normpath(os.path.join(folder, test.get("cwd") or "."))
+    try:
+        done = subprocess.run(test["command"], shell=True, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
+        code, output = done.returncode, done.stdout + done.stderr
+    except subprocess.TimeoutExpired as expired:
+        code = None
+        output = "".join(part.decode("utf-8", "replace") if isinstance(part, bytes) else (part or "")
+                         for part in (expired.stdout, expired.stderr))
+    calls = []
+    if os.path.exists(log):
+        with open(log, encoding="utf-8") as handle:
+            calls = [json.loads(line) for line in handle if line.strip()]
+    return code, output, calls
+
+
+def check(folder, scenarios):
+    """Checks one folder. Returns its failures, as 'rule: detail' lines."""
+    name = os.path.basename(os.path.normpath(folder))
+    manifest_path = os.path.join(folder, "integration.json")
+    try:
+        with open(manifest_path, encoding="utf-8") as handle:
+            manifest = json.load(handle)
+    except (OSError, ValueError) as error:
+        return [f"every integration has a valid integration.json: {error}"]
+    test = manifest.get("test")
+    if test is None:
+        print(f"{name}: declares no test, so it is checked structurally only (scripts/check.py).")
+        return []
+    if not isinstance(test, dict) or not str(test.get("command", "")).strip():
+        return ["every integration has a valid integration.json: test needs a command (docs/manifest.md)"]
+    opens_sediment = test.get("opens_sediment") is True
+
+    failures = []
+    for line in scan_code(folder):
+        failures.append(f"{THROUGH_COMMAND}: {line}")
+    with tempfile.TemporaryDirectory(prefix="sediment-kit-") as workdir:
+        os.mkdir(os.path.join(workdir, "bin"))
+        os.symlink(FAKE, os.path.join(workdir, "bin", "sediment"))
+        print(f"{name}: running `{test['command']}` with the fake sediment")
+        broken_calls = {}  # (rule, call, why) -> the scenarios it was made in
+        for scenario in scenarios:
+            code, output, calls = run_scenario(folder, test, scenario, workdir)
+            problems = []
+            if code is None:
+                problems.append(f"{SCENARIO_RULE[scenario]}: in {scenario}, the test ran past {TIMEOUT} s")
+            elif code != 0 or CRASH.search(output):
+                how = "crashed" if CRASH.search(output) else f"exited {code}"
+                problems.append(f"{SCENARIO_RULE[scenario]}: in {scenario}, the test {how}")
+            broke = 0
+            for call in calls:
+                for rule, why in check_call(call["argv"], opens_sediment):
+                    broke += 1
+                    in_scenarios = broken_calls.setdefault((rule, shlex.join(call["argv"]), why), [])
+                    if scenario not in in_scenarios:
+                        in_scenarios.append(scenario)
+            verdict = "passed" if not problems and not broke else "broke a rule"
+            print(f"  {scenario:<20}{len(calls):>3} call(s)  {verdict}")
+            if problems and output.strip():
+                print("    " + "\n    ".join(output.strip().splitlines()[-15:]))
+            if scenario == "ok" and not calls and not problems:
+                print("    note: the kit saw no call to sediment. Call it by name, from PATH, so the kit can see it.")
+            failures += problems
+        for (rule, shown, why), in_scenarios in broken_calls.items():
+            failures.append(f"{rule}: `{shown}`: {why} (in {', '.join(in_scenarios)})")
+    return failures
+
+
+def main(argv):
+    scenarios = SCENARIOS
+    if "--scenario" in argv:
+        at = argv.index("--scenario")
+        if at + 1 >= len(argv) or argv[at + 1] not in SCENARIOS:
+            print(f"--scenario is one of {', '.join(SCENARIOS)}.")
+            return 64
+        scenarios = [argv[at + 1]]
+        argv = argv[:at] + argv[at + 2:]
+    if argv == ["--all"]:
+        folders = [os.path.join(ROOT, entry) for entry in sorted(os.listdir(ROOT))
+                   if os.path.isfile(os.path.join(ROOT, entry, "integration.json"))]
+    elif argv and not any(a.startswith("-") for a in argv):
+        folders = [os.path.abspath(a) for a in argv]
+    else:
+        print(__doc__.strip())
+        return 64
+
+    failures = []
+    for folder in folders:
+        if not os.path.isdir(folder):
+            failures.append(f"{folder}: no such folder")
+            continue
+        failures += check(folder, scenarios)
+    if failures:
+        print(f"\n{len(failures)} problem(s):")
+        for line in failures:
+            print(f"  - {line}")
+        return 1
+    print("ok: every rule kept")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

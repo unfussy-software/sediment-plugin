@@ -1,0 +1,26 @@
+{
+  "$schema": "../integration.schema.json",
+  "name": "pi-shelf",
+  "title": "Shelf picker for Pi",
+  "description": "Type /shelf in Pi, pick a page from your Sediment shelf, and its text goes into your prompt.",
+  "tier": "community",
+  "status": "maintained",
+  "maintainer": {
+    "name": "Unfussy Software",
+    "github": "tmasjc"
+  },
+  "contract": 1,
+  "harnesses": [
+    {
+      "harness": "pi",
+      "level": 3,
+      "tested_version": "1.8.0",
+      "tested_on": "2026-12-04",
+      "install": "pi install git:github.com/unfussy-software/sediment-plugin"
+    }
+  ],
+  "test": {
+    "command": "node test.mjs",
+    "cwd": "."
+  }
+}

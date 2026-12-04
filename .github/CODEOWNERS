@@ -8,6 +8,10 @@
 /contract/                @tmasjc
 /.github/                 @tmasjc
 /scripts/                 @tmasjc
+/kit/                     @tmasjc
+/template/                @tmasjc
+/CONTRIBUTING.md          @tmasjc
 /integration.schema.json  @tmasjc
 /LICENSE                  @tmasjc
 /NOTICE                   @tmasjc
+/package.json             @tmasjc

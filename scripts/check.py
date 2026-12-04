@@ -86,10 +86,26 @@ def check_manifest(folder):
             fail(rule, f"{folder} {name}: tested_on is a date, YYYY-MM-DD")
         if not str(h.get("install", "")).strip():
             fail(rule, f"{folder} {name}: install says how to install it")
+    # The kit's test (kit/check-integration), optional.
+    test = m.get("test")
+    if test is not None:
+        cwd = test.get("cwd", ".") if isinstance(test, dict) else None
+        if not isinstance(test, dict) or not str(test.get("command", "")).strip():
+            fail(rule, f"{folder}: test has a command")
+        elif not isinstance(cwd, str) or os.path.isabs(cwd) or ".." in cwd.split("/"):
+            fail(rule, f"{folder}: test's cwd is a folder inside the integration's")
+        elif not isinstance(test.get("opens_sediment", False), bool):
+            fail(rule, f"{folder}: test's opens_sediment is true or false")
     return m
 
 
 manifests = {folder: check_manifest(folder) for folder in integration_folders()}
+
+# The template is a manifest to copy, never one to list: checked, but kept out
+# of the marketplace rules. Its test is what the kit shows passing.
+template = check_manifest("template")
+if template is not None and "test" not in template:
+    fail("the template declares a test", "template/integration.json")
 
 # -- The marketplaces publish first-party plugins alone ----------------------
 # Both files publish under Unfussy Software's name into Claude Desktop, Claude

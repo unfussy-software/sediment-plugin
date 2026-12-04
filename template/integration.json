@@ -1,0 +1,20 @@
+{
+  "$schema": "../integration.schema.json",
+  "name": "template",
+  "title": "A Sediment picker to start from",
+  "description": "Search your shelf, pick a page, and hand its text to the conversation.",
+  "tier": "community",
+  "status": "maintained",
+  "maintainer": { "name": "Unfussy Software", "github": "tmasjc" },
+  "contract": 1,
+  "harnesses": [
+    {
+      "harness": "template",
+      "level": 3,
+      "tested_version": null,
+      "tested_on": "2026-12-04",
+      "install": "Copy this folder, rename it, and change hand_to_conversation in picker.py to your app's way of putting text in the conversation. See template/README.md."
+    }
+  ],
+  "test": { "command": "python3 test.py", "cwd": "." }
+}

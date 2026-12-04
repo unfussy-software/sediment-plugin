@@ -1,0 +1,12 @@
+{
+  "name": "cc-shelf",
+  "description": "Search your Sediment shelf with /shelf and mention an artifact in your prompt.",
+  "author": {
+    "name": "Unfussy Software",
+    "url": "https://unfussy.software"
+  },
+  "homepage": "https://unfussy.software/sediment",
+  "repository": "https://github.com/unfussy-software/sediment-plugin",
+  "license": "Apache-2.0",
+  "types": "./types/index.d.ts"
+}

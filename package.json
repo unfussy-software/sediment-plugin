@@ -1,0 +1,10 @@
+{
+  "name": "sediment-plugin",
+  "private": true,
+  "description": "Sediment's integrations for Pi, from unfussy-software/sediment-plugin.",
+  "license": "Apache-2.0",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./pi-shelf/index.js"]
+  }
+}

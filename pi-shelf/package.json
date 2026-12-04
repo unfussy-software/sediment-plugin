@@ -1,0 +1,11 @@
+{
+  "name": "pi-shelf",
+  "version": "1.0.0",
+  "description": "Pick a page from your Sediment shelf and put it in Pi's prompt.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./index.js"]
+  }
+}

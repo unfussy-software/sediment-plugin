@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""A fake `sediment` command that answers from contract/fixtures/.
+
+Put it first on PATH under the name `sediment` (kit/check-integration does),
+and an integration talks to it as it would to the real command. It needs
+nothing but Python 3's standard library, and no Sediment.
+
+It answers the contract's commands: `--version`, `search`, `find` and `read`,
+with `--json` and `--no-launch`. Anything else is refused the way an older
+Sediment refuses a command it doesn't know.
+
+Environment:
+  SEDIMENT_KIT_SCENARIO  Which Sediment answers (default: ok):
+                           ok                  running, with the fixtures' shelf
+                           empty               running, with nothing on the shelf
+                           not-installed       no sediment command at all; the kit
+                                               takes it off PATH, and the fake, if
+                                               reached anyway, answers as a shell
+                                               does for a missing command: exit 127
+                           not-running         not running; --no-launch calls fail
+                           older               an older Sediment, without `read`
+                           different-versions  the command and the app differ
+  SEDIMENT_KIT_LOG       A file. Each call appends one JSON line to it:
+                           {"argv": [...], "scenario": "...", "exit_code": n,
+                            "fixture": "name or null"}
+  SEDIMENT_KIT_CONTRACT  The contract folder (default: ../contract beside the kit).
+"""
+import json
+import os
+import re
+import sys
+
+SCENARIOS = ["ok", "empty", "not-installed", "not-running", "older", "different-versions"]
+HERE = os.path.dirname(os.path.realpath(__file__))
+CONTRACT = os.environ.get("SEDIMENT_KIT_CONTRACT") or os.path.join(os.path.dirname(HERE), "contract")
+FIXTURES = os.path.join(CONTRACT, "fixtures")
+
+# Fixtures that belong to one scenario, by how their names end: a new one
+# published into contract/ joins its scenario without a change here. Every
+# other fixture is the ok shelf's, and answers when a call matches its argv.
+SCENARIO_SUFFIXES = {
+    "-sediment-not-running": "not-running",
+    "-older-sediment": "different-versions",
+}
+
+
+def scenario_of(name):
+    """The scenario a fixture belongs to, or None for the ok shelf's."""
+    for suffix, scenario in SCENARIO_SUFFIXES.items():
+        if name.endswith(suffix):
+            return scenario
+    return None
+
+UUID = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+
+
+def load_fixtures():
+    fixtures = {}
+    for entry in sorted(os.listdir(FIXTURES)):
+        if entry.endswith(".json"):
+            with open(os.path.join(FIXTURES, entry), encoding="utf-8") as handle:
+                fixtures[entry[:-5]] = json.load(handle)
+    return fixtures
+
+
+def shape(argv):
+    """A call's shape, for matching: the command, its words, its other flags.
+
+    --no-launch is left out: whether a call passes it is the scenario's
+    business, and a rule the kit checks, not part of what it asks for.
+    """
+    flags = sorted(a for a in argv if a.startswith("--") and a != "--no-launch")
+    words = [a for a in argv if not a.startswith("--")]
+    return words, flags
+
+
+class Reply:
+    def __init__(self, exit_code=0, stdout=None, stderr=None, fixture=None, text=None):
+        self.exit_code, self.stdout, self.stderr, self.fixture, self.text = exit_code, stdout, stderr, fixture, text
+
+
+def from_fixture(name, fixtures):
+    f = fixtures[name]
+    return Reply(f["exit_code"], f.get("stdout"), f.get("stderr"), name)
+
+
+def error(code, message, hint, retryable=False):
+    body = {"error": {"code": code, "hint": hint, "message": message, "retryable": retryable},
+            "ok": False, "schema_version": 1}
+    return Reply(2 if retryable else 1, stderr=body)
+
+
+def known_artifacts(fixtures):
+    """Every artifact the ok shelf's fixtures show, once each."""
+    seen = {}
+    for name, f in fixtures.items():
+        if scenario_of(name) or not isinstance(f.get("stdout"), dict):
+            continue
+        out = f["stdout"]
+        items = list(out.get("items") or [])
+        if isinstance(out.get("item"), dict):
+            items.append(out["item"])
+        items += [r for r in (out.get("search") or {}).get("rows", []) if r.get("kind") == "artifact"]
+        for item in items:
+            clean = {k: v for k, v in item.items() if k not in ("kind", "matched_in")}
+            seen.setdefault(clean["id"], clean)
+    return list(seen.values())
+
+
+def is_reference(word):
+    return word.startswith("sediment://") or bool(UUID.match(word)) or word.startswith("/") or word.endswith(".html")
+
+
+def resolve(word, artifacts):
+    for item in artifacts:
+        if word in (item.get("link"), item.get("id"), item.get("path")) or word.upper() == item.get("id"):
+            return item
+    return None
+
+
+def answer(argv, scenario, fixtures):
+    words, flags = shape(argv)
+    no_launch = "--no-launch" in argv
+    command = "--version" if "--version" in flags else (words[0] if words else None)
+    args = words[1:] if command != "--version" else words
+
+    if command == "--version":
+        reply = from_fixture("version", fixtures)
+        if scenario == "older":
+            # No fixture shows an older Sediment's capability check; the kit
+            # builds one from version.json: an earlier version, without `read`.
+            out = dict(reply.stdout)
+            out["version"], out["build"] = "0.40.0", "400"
+            out["features"] = [f for f in out["features"] if f != "read"]
+            reply = Reply(0, out, None, None)
+        return reply
+
+    if command not in ("search", "find", "read"):
+        # What the real command does with a command it doesn't know.
+        reply = from_fixture("read-older-sediment", fixtures)
+        reply.fixture = None
+        return reply
+
+    if scenario == "not-running" and no_launch:
+        # Without --no-launch the real command would start Sediment, so the
+        # call goes on as if it were running; the kit flags it separately.
+        # A command with a fixture of its own answers from it; any other
+        # gives read's refusal, which is the same for every command.
+        own = f"{command}-sediment-not-running"
+        if own in fixtures:
+            return from_fixture(own, fixtures)
+        reply = from_fixture("read-sediment-not-running", fixtures)
+        return Reply(reply.exit_code, None, reply.stderr, None)
+
+    if command == "read" and scenario in ("older", "different-versions"):
+        return from_fixture("read-older-sediment", fixtures)
+
+    # An exact match against the ok shelf's fixtures answers first.
+    if scenario != "empty":
+        for name, f in fixtures.items():
+            if scenario_of(name) or name == "version":
+                continue
+            if shape(f["argv"][1:]) == (words, flags):
+                return from_fixture(name, fixtures)
+
+    artifacts = [] if scenario == "empty" else known_artifacts(fixtures)
+
+    if command == "search":
+        if args and args[0].startswith("#"):
+            prefix = " ".join(args)[1:].lower()
+            rows = [] if scenario == "empty" else [
+                r for r in fixtures["search-tags"]["stdout"]["search"]["rows"] if r["name"].startswith(prefix)]
+            return Reply(0, {"ok": True, "schema_version": 1,
+                             "search": {"recents": False, "rows": rows, "trashed_matches": 0}})
+        if scenario == "empty":
+            out = json.loads(json.dumps(fixtures["search-no-matches"]["stdout"]))
+            out["search"]["recents"] = not args
+            return Reply(0, out, None, None if not args else "search-no-matches")
+        out = json.loads(json.dumps(fixtures["search"]["stdout"]))
+        if not args:
+            out["search"]["recents"] = True
+            for row in out["search"]["rows"]:
+                row.pop("matched_in", None)
+        return Reply(0, out, None, None if not args else "search")
+
+    if command == "find":
+        query = " ".join(args)
+        if not query:
+            return error("invalid_argument", "`find` needs a query.", "Give a word, a link or an id.")
+        item = resolve(query, artifacts)
+        if item is None and query.startswith("sediment://") and scenario != "empty":
+            return from_fixture("find-not-on-this-shelf", fixtures)
+        if item is not None:
+            items = [item]
+        else:
+            items = [a for a in artifacts
+                     if query.lower() in a["title"].lower() or query.lower() in a["file_name"].lower()]
+        items.sort(key=lambda a: a["created_at"], reverse=True)
+        return Reply(0, {"items": items, "ok": True, "schema_version": 1})
+
+    # read
+    if len(args) != 1 or not is_reference(args[0]):
+        return from_fixture("read-not-a-reference", fixtures)
+    item = resolve(args[0], artifacts)
+    if item is None:
+        return from_fixture("read-not-on-this-shelf", fixtures)
+    # No fixture holds this artifact's text, so the kit says so in its place.
+    return Reply(0, {"item": item, "ok": True, "schema_version": 1,
+                     "text": {"content": f"{item['title']}: the kit has no fixture for this artifact's text.",
+                              "truncated": False}})
+
+
+def emit(stream, body):
+    stream.buffer.write((json.dumps(body, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8"))
+
+
+def say(stream, line):
+    stream.buffer.write((line + "\n").encode("utf-8"))
+
+
+def main():
+    argv = sys.argv[1:]
+    scenario = os.environ.get("SEDIMENT_KIT_SCENARIO") or "ok"
+    if scenario not in SCENARIOS:
+        say(sys.stderr, f"fake sediment: SEDIMENT_KIT_SCENARIO is one of {', '.join(SCENARIOS)}, not {scenario!r}.")
+        return 64
+    if scenario == "not-installed":
+        # No command to answer. kit/check-integration takes `sediment` off PATH
+        # in this scenario, so only a call by path reaches here.
+        say(sys.stderr, "sediment: command not found")
+        return log_call(argv, scenario, 127, None)
+    reply = answer(argv, scenario, load_fixtures())
+    as_json = "--json" in argv
+    words, _ = shape(argv)
+    command = "--version" if "--version" in argv else (words[0] if words else None)
+
+    if as_json:
+        if reply.stdout is not None:
+            emit(sys.stdout, reply.stdout)
+        if reply.stderr is not None:
+            emit(sys.stderr, reply.stderr)
+    elif reply.stderr is not None:
+        err = reply.stderr["error"]
+        say(sys.stderr, f"{err['message']} {err['hint']}")
+    elif command == "read":
+        # The text form the contract documents: title, Path:, Link:, a blank line, the text.
+        item, text = reply.stdout["item"], reply.stdout["text"]
+        say(sys.stdout, f"{item['title']}\nPath: {item['path']}\nLink: {item['link']}\n\n{text.get('content') or ''}")
+    elif command == "--version":
+        out = reply.stdout
+        say(sys.stdout, f"sediment {out['version']} ({out['build']})")
+    else:
+        say(sys.stderr, f"fake sediment: `{command}` without --json prints text for a person, which can change. "
+                        "The contract covers --json alone.")
+        reply.exit_code = 1
+
+    return log_call(argv, scenario, reply.exit_code, reply.fixture)
+
+
+def log_call(argv, scenario, exit_code, fixture):
+    """Appends the call to SEDIMENT_KIT_LOG, if set, and returns its exit code."""
+    log = os.environ.get("SEDIMENT_KIT_LOG")
+    if log:
+        record = {"argv": ["sediment", *argv], "scenario": scenario,
+                  "exit_code": exit_code, "fixture": fixture}
+        with open(log, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

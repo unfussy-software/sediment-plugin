@@ -14,8 +14,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
       - name: Check the plugins, manifests and marketplaces
         run: python3 scripts/check.py
+
+  kit:
+    name: Kit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # A test may rely on python3 and node and nothing else (CONTRIBUTING.md),
+      # so the kit's job sets both up rather than trusting the runner's image.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+      - name: The kit's own tests
+        run: python3 -m unittest discover kit/tests -v
+      - name: Every integration that declares a test
+        run: kit/check-integration --all
 
   promote:
     name: Promote from dev
