@@ -45,9 +45,28 @@ Each harness entry:
 |---|---|
 | `harness` | The app, lowercase: `claude-code`, `claude-desktop`, `chatgpt`, `codex`, `opencode`, `pi`, or a new one. |
 | `level` | What it gives the person in that app, below. |
-| `tested_version` | The app's version it was last tried on, or `null` when the app shows none. |
-| `tested_on` | The date it was last tried, `YYYY-MM-DD`. |
-| `install` | The exact steps or command that install it, through the app's own way of installing. |
+| `tested_version` | The app's version on the last tested run, or `null` when the app shows none. |
+| `tested_on` | The date of the last tested run, `YYYY-MM-DD`. |
+| `install` | The exact steps or command that install it, through the app's own way of installing. From this repository, that installs the default branch, `main`. |
+
+### A tested run
+
+`tested_version` and `tested_on` record a run by hand in the real app, at
+that app's version, on that date: the integration installed, used as a person
+would, doing what its level says. The Sediment side of that run may be the
+kit's fake or a real Sediment. The contract's version is already in
+`contract`, so neither key repeats it. The kit's runs in CI are not tested
+runs: they don't touch the app.
+
+### Install lines and branches
+
+An `install` line names the repository's default branch, `main`, by leaving
+the branch out. `main` takes `dev` after each Sediment release, so a
+first-party change that needs a new `sediment` command reaches people after
+that release. To try an integration before it reaches `main`, install from
+`dev` where the app's installer takes a branch, such as
+`pi install git:github.com/unfussy-software/sediment-plugin@dev`. Don't put
+`@dev` in `install`.
 
 ## The test
 
@@ -78,8 +97,13 @@ A level says what the person gets, never how it is built.
 |---|---|
 | 1 · Files | Their agent can file pages to the shelf and find them. |
 | 2 · Reads | Their agent can read the shelf when they ask in words. |
-| 3 · Picks | They choose a page themselves, and it reaches the conversation. |
+| 3 · Picks | They choose a page themselves, and the page reaches the conversation: its text, or its link alone where the app or its agent opens the link itself. |
 | 4 · Browses | A live view beside the chat: search, an excerpt, tags. |
+
+At level 3, inserting the page's text, after a lead-in, is the default. A
+link alone is enough only when the app attaches the content itself (as Claude
+Code's `@` menu does) or the app's agent can read the link on its own.
+[CONTRIBUTING.md](../CONTRIBUTING.md) says how to frame the text.
 
 ## The two marketplace files
 
