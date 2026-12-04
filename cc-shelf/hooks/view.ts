@@ -29,3 +29,15 @@ export function firstShown(view: ShelfView, room: number): number {
   const latest = Math.max(view.rows.length - room, 0)
   return Math.min(Math.max(view.selected - room + 1, 0), latest)
 }
+
+/**
+ * `text` cut to `room` cells with `…` at the end; `""` when not even one
+ * letter and the `…` fit. A cell per character, as the shelf's titles and
+ * tags mostly are: a wide character only cuts a little early.
+ */
+export function fitted(text: string, room: number): string {
+  const characters = [...text]
+  if (characters.length <= room) return text
+  if (room < 2) return ''
+  return `${characters.slice(0, room - 1).join('').trimEnd()}…`
+}
