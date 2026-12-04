@@ -102,7 +102,11 @@ export function label(row, index) {
   return [`${index + 1}. ${row.title}`, date, tags].filter(Boolean).join("  ");
 }
 
-/** Reads the picked page. Returns { title, link, text }, or throws Stop. */
+/**
+ * Reads the picked page. Returns { title, link, path, text, truncated, unavailable }:
+ * `text` is null when the page has no text on this Mac, and `unavailable` says why.
+ * Throws Stop when Sediment refuses the read.
+ */
 export async function read(run, row) {
   if (!row.link) {
     throw new Stop(`“${row.title}” is still settling. Try again in a moment.`);
@@ -110,20 +114,42 @@ export async function read(run, row) {
   const reply = await sediment(run, ["read", row.link]);
   const item = reply.item || row;
   const text = reply.text || {};
-  if (typeof text.content !== "string") {
-    if (text.unavailable === "not_downloaded") {
-      throw new Stop(`“${item.title}” isn't downloaded on this Mac yet. Open it in Sediment, then pick it again.`);
-    }
-    throw new Stop(`“${item.title}” has no text on this Mac.`);
-  }
-  let body = text.content;
-  if (text.truncated) {
-    body += `\n\n(The text stops here, at 128 KB. The whole file is at ${item.path}.)`;
-  }
-  return { title: item.title, link: item.link || row.link, text: body };
+  const content = typeof text.content === "string" ? text.content : null;
+  return {
+    title: item.title,
+    link: item.link || row.link,
+    path: item.path || row.path,
+    text: content,
+    truncated: content !== null && text.truncated === true,
+    unavailable: content === null ? text.unavailable || "unknown" : undefined,
+  };
 }
 
-/** What goes in the prompt: a line that says where the page came from, then its text. */
+/** Why a page has no text, for the lead-in. A reason this picker doesn't know reads as none. */
+const NO_TEXT = {
+  not_downloaded: "The page's text isn't on this Mac: its file hasn't downloaded yet.",
+  missing: "The page's text isn't on this Mac: its file is gone.",
+};
+
+/**
+ * The lead-in: the title, the link, and a line that says plainly what follows,
+ * so the agent reads the page as the page and not as a quote from it
+ * (CONTRIBUTING.md, “Framing a page for an agent”).
+ */
+export function leadIn(page) {
+  let says;
+  if (page.text === null) {
+    says = `${NO_TEXT[page.unavailable] || "The page's text isn't on this Mac."} Only the link is here.`;
+  } else if (page.truncated) {
+    says = `The first part of the page's text follows. It stops at 128 KB; the whole page is the file at ${page.path}.`;
+  } else {
+    says = "The page's full text follows.";
+  }
+  return [`A page from my Sediment shelf: “${page.title}”`, `Link: ${page.link}`, says].join("\n");
+}
+
+/** What goes in the prompt: the lead-in, the page's text if it has any, and room for the question. */
 export function forPrompt(page) {
-  return { header: `From my Sediment shelf, “${page.title}” (${page.link}):\n\n`, body: page.text, end: "\n\n" };
+  if (page.text === null) return { header: leadIn(page) + "\n\n", body: "", end: "" };
+  return { header: leadIn(page) + "\n\n", body: page.text, end: "\n\n" };
 }
