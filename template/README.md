@@ -9,11 +9,16 @@ You make it work in yours.
 1. It searches the shelf with the person's words: `sediment search <words> --json --no-launch`.
 2. It prints numbered rows: title, date and tags.
 3. It reads the row the person picks: `sediment read <link> --json --no-launch`.
-4. It hands the text to the conversation. Here, it prints it.
+4. It hands the page to the conversation: a lead-in that says what follows,
+   then the text. Here, it prints them.
 
 Before all that, it runs the capability check, `sediment --version --json`.
 When Sediment isn't running, isn't installed or is too old, it says so in one
 plain line.
+
+The lead-in is three lines: the title, the link, and a line that says plainly
+that the page's text follows, so the agent reads it as the page and not as a
+quote. `lead_in` in `picker.py` builds it, and CONTRIBUTING.md says why.
 
 ```
 python3 picker.py quarterly
