@@ -28,7 +28,7 @@ const TIMEOUT_MS = 10_000
 /** How long `claude mcp add` may take. */
 const CONNECT_TIMEOUT_MS = 30_000
 /** How much of a page's text the excerpt shows. */
-const EXCERPT_CHARACTERS = 280
+export const EXCERPT_CHARACTERS = 280
 
 /** Why a call didn't give an answer, as the pane says it. */
 export type Failure =
