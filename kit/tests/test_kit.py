@@ -52,6 +52,19 @@ class FakeSediment(unittest.TestCase):
         reply = json.loads(fake(["--version", "--json"], "older").stdout)
         self.assertNotIn("read", reply["features"])
 
+    def test_not_installed_answers_as_a_missing_command(self):
+        # The checker takes `sediment` off PATH; a call that reaches the fake
+        # by path anyway gets what a shell says for a missing command.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "calls.jsonl")
+            done = fake(["--version", "--json"], "not-installed", log=log)
+            with open(log, encoding="utf-8") as handle:
+                calls = [json.loads(line) for line in handle]
+        self.assertEqual(done.returncode, 127)
+        self.assertEqual(done.stdout, "")
+        self.assertIn("command not found", done.stderr)
+        self.assertEqual(calls[0]["exit_code"], 127)
+
     def test_empty_has_nothing(self):
         reply = json.loads(fake(["search", "quarterly", "--json", "--no-launch"], "empty").stdout)
         self.assertEqual(reply["search"]["rows"], [])
@@ -71,9 +84,13 @@ class FakeSediment(unittest.TestCase):
 
 
 GOOD = """
-import json, subprocess
+import json, subprocess, sys
 def run(*args):
-    done = subprocess.run(["sediment", *args], capture_output=True, encoding="utf-8")
+    try:
+        done = subprocess.run(["sediment", *args], capture_output=True, encoding="utf-8")
+    except FileNotFoundError:
+        print("Sediment's command isn't installed.")
+        sys.exit(0)
     return done.returncode, done.stdout, done.stderr
 code, out, err = run("--version", "--json")
 code, out, err = run("search", "quarterly", "--json", "--no-launch")
@@ -88,8 +105,11 @@ else:
 
 
 class CheckIntegration(unittest.TestCase):
-    def sample(self, code, test_extra=None, manifest_test=True, files=None):
-        """A sample integration in a temporary folder; returns the checker's run."""
+    def sample(self, code, test_extra=None, manifest_test=True, files=None, args=(), path=None):
+        """A sample integration in a temporary folder; returns the checker's run.
+
+        `args` go to the checker after the folder; `path` goes first on its PATH.
+        """
         tmp = tempfile.mkdtemp(prefix="kit-sample-")
         self.addCleanup(lambda: subprocess.run(["rm", "-rf", tmp]))
         folder = os.path.join(tmp, "sample")
@@ -104,7 +124,11 @@ class CheckIntegration(unittest.TestCase):
             manifest["test"] = {"command": f"{shlex.quote(sys.executable)} sample.py", **(test_extra or {})}
         with open(os.path.join(folder, "integration.json"), "w", encoding="utf-8") as handle:
             json.dump(manifest, handle)
-        return subprocess.run([sys.executable, CHECK, folder], capture_output=True, encoding="utf-8")
+        env = dict(os.environ)
+        if path:
+            env["PATH"] = path + os.pathsep + env.get("PATH", "")
+        return subprocess.run([sys.executable, CHECK, folder, *args], capture_output=True, encoding="utf-8",
+                              env=env)
 
     def assertFailsWith(self, done, rule):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
@@ -114,6 +138,8 @@ class CheckIntegration(unittest.TestCase):
         done = self.sample(GOOD)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("ok: every rule kept", done.stdout)
+        for scenario in ("ok", "empty", "not-installed", "not-running", "older", "different-versions"):
+            self.assertIn(f"  {scenario} ", done.stdout)
 
     def test_the_template_passes(self):
         done = subprocess.run([sys.executable, CHECK, os.path.join(ROOT, "template")],
@@ -161,6 +187,32 @@ class CheckIntegration(unittest.TestCase):
         crash = GOOD.replace('if code != 0:\n    print("Sediment isn\'t running.")\nelse:', 'if True:')
         done = self.sample(crash)
         self.assertFailsWith(done, "handle “Sediment isn't running” with a plain line, never a crash")
+
+    def test_not_installed_hides_every_sediment_but_keeps_the_runtimes(self):
+        # A machine with Sediment installed: a real `sediment` on PATH, in a
+        # folder that holds python3 too, as /usr/local/bin or Homebrew's might.
+        real = tempfile.mkdtemp(prefix="kit-real-")
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", real]))
+        for name, body in (("sediment", "echo real sediment\n"),
+                           ("python3", f'exec {shlex.quote(sys.executable)} "$@"\n')):
+            with open(os.path.join(real, name), "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\n" + body)
+            os.chmod(os.path.join(real, name), 0o755)
+        probe = """
+            import os, shutil, subprocess, sys
+            if os.environ["SEDIMENT_KIT_SCENARIO"] == "not-installed":
+                if shutil.which("sediment"):
+                    sys.exit("sediment is still on PATH: " + shutil.which("sediment"))
+                if subprocess.run(["python3", "-c", "pass"]).returncode != 0:
+                    sys.exit("python3 isn't reachable")
+            """
+        done = self.sample(textwrap.dedent(probe) + GOOD, args=["--scenario", "not-installed"], path=real)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("not-installed", done.stdout)
+
+    def test_a_crash_when_not_installed_fails(self):
+        done = self.sample(GOOD.replace("except FileNotFoundError:", "except PermissionError:"))
+        self.assertFailsWith(done, "handle “Sediment's command isn't installed” with a plain line, never a crash")
 
     def test_a_crash_on_an_older_sediment_fails(self):
         crash = GOOD.replace('if code == 0 else json.loads(err)["error"]["message"]', '')
