@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "search",
+    "--no-launch",
+    "notes",
+    "--json"
+  ],
+  "exit_code" : 2,
+  "schema" : "search.json",
+  "stderr" : {
+    "error" : {
+      "code" : "app_unavailable",
+      "hint" : "Open Sediment, or run without --no-launch and unset SEDIMENT_NO_LAUNCH.",
+      "message" : "Sediment isn’t running, and auto-launch is off.",
+      "retryable" : true
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}
