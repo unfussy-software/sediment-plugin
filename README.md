@@ -1,110 +1,154 @@
-# Sediment's plugins and integrations
+# Sediment integrations
 
-Connects agent apps to your [Sediment](https://unfussy.software/sediment)
-shelf. Each folder here is one integration, built for one or more apps, and
-installed through that app's own way of installing.
+Plugins and extensions that connect agent apps to
+[Sediment](https://unfussy.software/sediment), the Mac app that keeps your
+HTML artifacts on one shelf. Your agent files what it makes to the shelf; you
+pick a page from the shelf and hand it to the conversation.
 
-| Folder | Works in | What you get | Looked after by |
+Each folder is one integration, installed through its app's own plugin or
+extension system.
+
+## Integrations
+
+| Integration | App | What you get | Level |
 |---|---|---|---|
-| [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | Your agent files and finds artifacts on your shelf | Unfussy Software |
-| [`cc-shelf`](cc-shelf) | Claude Code | `/shelf`: search your shelf beside the chat and mention an artifact in your prompt | Unfussy Software |
+| [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | Your agent files artifacts to the shelf and finds them. | 1 · Files |
+| [`cc-shelf`](cc-shelf) | Claude Code | `/shelf`: a pane to search the shelf, preview a page, and mention it in your prompt. | 4 · Browses |
+| [`pi-shelf`](pi-shelf) | Pi | `/shelf`: pick a page, and its text goes into your prompt. | 3 · Picks |
+| [`template`](template) | Any | A working picker to start from. | 3 · Picks |
 
-You need Sediment on the same Mac. An agent in a terminal, such as Claude Code
-or Codex CLI, uses the `sediment` command for its own work; `sediment help`
-says how.
+Pickers are named `{app}-shelf`.
 
-## Install the sediment plugin
+| Level | You get |
+|---|---|
+| 1 · Files | Your agent files pages to the shelf and finds them. |
+| 2 · Reads | Your agent reads the shelf when you ask. |
+| 3 · Picks | You choose a page, and it reaches the conversation. |
+| 4 · Browses | A live view beside the chat: search, preview, tags. |
 
-**Claude Desktop.** Open **Customize** and select **Plugins**, then **Add
-marketplace**, and enter `unfussy-software/sediment-plugin`. Then install
-**sediment**. Or download `sediment.plugin` from this repository's latest
-release, and upload it on the same page. Claude Cowork then has Sediment's
-tools.
+Terminal agents already file and find through the `sediment` command, with no
+integration; see `sediment help`. `sediment connect` lists the agent apps on
+your Mac and what each can do with the shelf.
 
-**ChatGPT.** Open **Plugins** in the sidebar, click **Add** and choose **Add a
-marketplace**. In **Source**, enter `unfussy-software/sediment-plugin`. Leave
-**Git ref** and **Sparse paths** empty, and click **Add marketplace**. Then
-choose **Personal**, open **Sediment** and click **Install plugin**. Start a
-new conversation, and Sediment's tools are there. The plugin works in
-conversations that run on your Mac, not in ChatGPT on the web or on your phone.
+## Requirements
 
-### What it runs
+- Sediment, on the same Mac.
+- The `sediment` command on your `PATH`, linked from Sediment's **Settings ▸
+  Terminal**. Pickers call it; the `sediment` plugin finds it inside the app.
 
-The plugin holds no program of its own. Its one script finds the `sediment`
-command inside the Sediment app, at `/Applications/Sediment.app` or wherever
-Spotlight finds the app, and runs `sediment mcp`. That is Sediment's own MCP
-server, which updates with the app. How an artifact is filed is the server's
-to say: it hands its steps to the agent when the session starts, so every app
-that connects to it follows the same ones.
+## Install
 
-The server opens no network connection. It answers your agent, and talks to
-the app over a connection that stays on this Mac. What it hands your agent
-joins the conversation, like anything else your agent reads. Without
-Sediment installed, the script says so and stops.
+### Claude Desktop
 
-### What it can reach
+1. Open **Customize ▸ Plugins** and choose **Add marketplace**.
+2. Enter `unfussy-software/sediment-plugin`.
+3. Install **sediment**.
 
-The server reaches your shelf only through Sediment itself, asks for no folder
-of its own, and deletes nothing. The agent saves each artifact to a folder,
-and Sediment files it from there. Any folder works except your shelf's, since
-an artifact saved there is already on the shelf. Without a folder, the agent
-can send an artifact of up to 32 KB straight to Sediment; for a larger one, it
-asks you to connect a folder.
+### ChatGPT
 
-## Install /shelf in Claude Code
+1. Open **Plugins**, click **Add**, and choose **Add a marketplace**.
+2. Enter `unfussy-software/sediment-plugin` as **Source**, leaving **Git ref**
+   and **Sparse paths** empty.
+3. Under **Personal**, open **Sediment** and click **Install plugin**.
 
-In Claude Code, add this repository's marketplace, then install the plugin:
+Works in conversations that run on your Mac, not on the web or on mobile.
 
-```
-/plugin marketplace add unfussy-software/sediment-plugin
-/plugin install cc-shelf@sediment
-```
+### Claude Code
 
-Type `/shelf` to open a pane beside the chat. Type to search your shelf, use
-↑ and ↓ to choose an artifact, and press ↩ to mention it in your prompt. The
-pane needs the `sediment` command, linked from Sediment's Settings ▸ Terminal,
-and says so when your Sediment is too old for it.
+1. Install `cc-shelf`:
 
-The mention is the one Claude Code's `@` menu inserts, so it needs Sediment's
-picker connected to Claude Code once. Run this in a terminal, then start a
-new Claude Code session:
+   ```
+   /plugin marketplace add unfussy-software/sediment-plugin
+   /plugin install cc-shelf@sediment
+   ```
+
+2. Run `/shelf`. Type to search, ↑ ↓ to choose, ↩ to insert a mention.
+3. Choose **Connect…** in the pane (⇥ ↩) once to enable the `@` menu as well:
+   from the next session, `@shelf:` lists your pages.
+
+A mention such as `@shelf:pricing-memo` attaches the page's title, link and
+text. Until the `@` menu is enabled, ↩ inserts the page's link, which the
+agent reads with `sediment read`.
+
+To use the `@` menu picker alone, without the pane, run this:
 
 ```
 claude mcp add --scope user shelf -- sediment mcp --picker
 ```
 
-Until you do, ↩ inserts the artifact's link, which your agent reads with
-`sediment read`, and the pane offers to run the command for you. It asks
-first.
+### Pi
+
+1. Install the extension:
+
+   ```
+   pi install git:github.com/unfussy-software/sediment-plugin
+   ```
+
+2. Restart Pi, or run `/reload`.
+3. Run `/shelf <words>` and pick a page. Its text goes into your prompt.
+
+See [`pi-shelf/README.md`](pi-shelf/README.md).
+
+## Privacy and access
+
+- **Local only.** Integrations reach Sediment through the `sediment` command,
+  which talks to the app over a local socket. None opens a network connection.
+- **Shelf only.** Pickers never show the Archive or the Trash.
+- **No launching.** A picker never starts Sediment; it reports that Sediment
+  isn't running.
+- **No deleting.** The `sediment` plugin files and finds; it can't delete.
+- **Picked pages join the conversation,** like anything else the agent reads.
+
+The `sediment` plugin ships no program of its own: its one script locates the
+`sediment` command inside Sediment.app and runs `sediment mcp`, Sediment's MCP
+server, which updates with the app.
 
 ## Build an integration
 
-An integration talks to Sediment only through the `sediment` command and its
-JSON, the **integration contract**, which Sediment publishes into `contract/`
-with each release. The contract only grows: a new Sediment adds keys and
-commands, and never removes or retypes one.
+Integrations talk to Sediment only through the `sediment` command's JSON: the
+**integration contract**. Each Sediment release publishes it to
+[`contract/`](contract), with a JSON Schema per reply and recorded sample
+replies. The contract is additive: keys and commands are added, never removed
+or retyped.
 
-Each integration's folder holds an `integration.json` manifest: what it gives
-a person in each app, who looks after it, and how to install it. See
-[docs/manifest.md](docs/manifest.md).
+Sediment needn't be installed. [`kit/`](kit) stands in for it, replaying the
+sample replies, and checks the rules: Shelf only, `--no-launch`, contract
+commands only, and a clean message instead of a crash on failure.
 
-Two tiers:
+| Read | For |
+|---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Levels, rules, framing a page for an agent, running the kit |
+| [contract/README.md](contract/README.md) | Each command's output, keys and failures |
+| [template/](template) | A working picker in Python |
+| [docs/manifest.md](docs/manifest.md) | The `integration.json` manifest |
 
-- **First-party** integrations are Unfussy Software's, tested at each Sediment
-  release. Only these are listed in the two marketplace files.
-- **Community** integrations are their maintainers', checked on each change
-  and marked unmaintained when they fall behind.
+**First-party** integrations are maintained by Unfussy Software, tested at
+each Sediment release, and the only ones in the marketplace files.
+**Community** integrations are maintained by their authors, checked by CI on
+every change, and marked unmaintained when they fall behind.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) shows you how to build one: the rules,
-the template in `template/`, and the kit in `kit/`, which checks your
-integration without Sediment installed.
+Open pull requests against `dev`. `main` is what the apps install; it takes
+`dev` when a maintainer promotes it after a Sediment release. CI runs:
 
-Open pull requests against **`dev`**. `main` is what the apps install, so it
-takes changes from `dev` alone, when a maintainer promotes them.
-`python3 scripts/check.py` and `kit/check-integration --all` run the same
-checks CI does.
+```
+python3 scripts/check.py
+kit/check-integration --all
+```
+
+## Repository layout
+
+| Path | Holds |
+|---|---|
+| `sediment/`, `cc-shelf/`, `pi-shelf/` | Integrations |
+| `template/` | Starter picker |
+| `contract/` | The integration contract, published by Sediment; don't edit |
+| `kit/` | `fake-sediment`, `check-integration` |
+| `docs/` | Manifest reference |
+| `.claude-plugin/`, `.agents/plugins/` | Marketplaces for Claude and ChatGPT |
+| `package.json` | Pi package entry point |
+| `scripts/check.py` | Structure check |
 
 ## License
 
-The files here are licensed under the Apache License 2.0; see `LICENSE`. The
-Sediment name and icon are not: `NOTICE` says how they are reserved.
+[Apache License 2.0](LICENSE), except the Sediment name and icon; see
+[NOTICE](NOTICE).
