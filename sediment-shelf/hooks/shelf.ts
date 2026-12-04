@@ -69,9 +69,10 @@ export function searchArgv(query: string): string[] {
 }
 
 /**
- * Search…'s rows for `query`, artifacts alone: a tag row, or a kind this
- * pane doesn't know, is not pickable. A row with no link yet is still
- * settling, and joins the list once it has one.
+ * Search…'s rows for `query`, artifacts on the Shelf alone: a tag row, or a
+ * kind this pane doesn't know, is not pickable. `search` lists archived
+ * artifacts too, marked `archived: true`, and the pane shows the Shelf only.
+ * A row with no link yet is still settling, and joins the list once it has one.
  */
 export async function search(
   $: EngineInterface,
@@ -88,7 +89,8 @@ export async function search(
   }
   const hits: ShelfRow[] = []
   for (const row of rows) {
-    if (row?.kind !== 'artifact' || typeof row.id !== 'string' || typeof row.link !== 'string') continue
+    if (row?.kind !== 'artifact' || row.archived === true) continue
+    if (typeof row.id !== 'string' || typeof row.link !== 'string') continue
     const fileName = typeof row.file_name === 'string' ? row.file_name : ''
     const title = typeof row.title === 'string' && row.title !== '' ? row.title : fileName
     hits.push({ id: row.id, link: row.link, title, fileName, facts: facts(row, now), described: described(title, row, now) })

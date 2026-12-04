@@ -21,6 +21,8 @@ const ARTIFACTS = {
   B2: { title: 'Notes', modified: '2026-11-20T12:00:00Z', tags: [], uri: 'notes' },
   C3: { title: 'Notes', modified: '2026-11-25T12:00:00Z', tags: ['team'], uri: 'notes-2' },
   E5: { title: 'Draft', modified: '2026-11-10T12:00:00Z', tags: [], uri: undefined },
+  // In the Archive: `search` lists it, marked archived, and the pane leaves it out.
+  H8: { title: 'Old pricing', modified: '2026-11-15T12:00:00Z', tags: ['pricing'], uri: 'old-pricing' },
   F6: { title: 'Plan', modified: '2026-11-01T12:00:00Z', tags: [], uri: 'plan' },
   G7: { title: 'Plan', modified: '2026-11-01T12:00:00Z', tags: [], uri: 'plan-2' },
 } as const
@@ -28,6 +30,7 @@ type Id = keyof typeof ARTIFACTS
 
 const ANSWERS: Record<string, Id[]> = {
   '': ['A1', 'C3', 'B2', 'E5'],
+  pricing: ['A1', 'H8'],
   notes: ['C3', 'B2'],
   draft: ['E5'],
   plan: ['F6', 'G7'],
@@ -67,7 +70,7 @@ function item(id: Id) {
     description: artifact.tags.map(tag => `#${tag}`).join(' ') || null,
     tags: artifact.tags,
     starred: false,
-    archived: false,
+    archived: id === 'H8',
     modified_at: artifact.modified,
   }
 }
@@ -286,6 +289,20 @@ test('a query lists Search…’s rows in its order, after the debounce', async 
   }
   // Each surface typed twice and searched once.
   expect(seen.searches.filter(words => words.length > 0)).toEqual([['notes'], ['notes']])
+})
+
+test('an archived artifact search lists is left out: the pane shows the Shelf only', async ($, on) => {
+  const { seen, clock } = world(on)
+  await openShelf($, clock)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await type(ui, clock, 'pricing')
+    expect(seen.searches.at(-1)).toEqual(['pricing'])
+    expect(await rows(ui)).toEqual(['› Pricing review 30 Nov · #pricing #q3'])
+    expect(await ui.find({ type: 'Button', key: 'row-H8' })).toBeUndefined()
+    await ui.unmount()
+    await openShelf($, clock)
+  }
 })
 
 test('a query nothing matches says so in one line', async ($, on) => {

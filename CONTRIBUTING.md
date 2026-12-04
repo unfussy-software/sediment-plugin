@@ -56,9 +56,9 @@ rule in these words.
 - **Pass --no-launch unless the person asked to open Sediment.** Without it,
   a command starts Sediment when it isn't running. A person who asked for a
   page didn't ask for an app to open.
-- **Show a person the Shelf only, never the Archive or the Trash.** `search`
-  and `read` already leave them out. `find` doesn't: skip the rows where
-  `archived` is true.
+- **Show a person the Shelf only, never the Archive or the Trash.** `read`
+  leaves both out, and `search` leaves out the Trash. Rows from `search` and
+  `find` can carry `archived: true`: a picker drops them.
 - **Reach the shelf only through the sediment command, never the shelf folder
   or Sediment's files.** They change between releases. The command doesn't.
 - **Call only the contract's commands: --version, search, find and read, with
