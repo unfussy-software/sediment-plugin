@@ -27,7 +27,11 @@ def load_fake():
     """kit/fake-sediment as a module, for its scenario_of: the tests map fixtures as it does."""
     loader = importlib.machinery.SourceFileLoader("fake_sediment", FAKE)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("fake_sediment", loader))
-    loader.exec_module(module)
+    writes, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # no kit/__pycache__ beside the fake
+    try:
+        loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = writes
     return module
 
 
