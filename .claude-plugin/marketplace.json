@@ -8,8 +8,8 @@
       "description": "Lets Claude Cowork file and find the HTML artifacts on your Sediment shelf, through Sediment’s MCP server on your Mac."
     },
     {
-      "name": "sediment-shelf",
-      "source": "./sediment-shelf",
+      "name": "cc-shelf",
+      "source": "./cc-shelf",
       "description": "For Claude Code: search your Sediment shelf with /shelf, in a pane beside the chat, and mention an artifact in your prompt."
     }
   ]

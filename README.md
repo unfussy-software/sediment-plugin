@@ -7,7 +7,7 @@ installed through that app's own way of installing.
 | Folder | Works in | What you get | Looked after by |
 |---|---|---|---|
 | [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | Your agent files and finds artifacts on your shelf | Unfussy Software |
-| [`sediment-shelf`](sediment-shelf) | Claude Code | `/shelf`: search your shelf beside the chat and mention an artifact in your prompt | Unfussy Software |
+| [`cc-shelf`](cc-shelf) | Claude Code | `/shelf`: search your shelf beside the chat and mention an artifact in your prompt | Unfussy Software |
 
 You need Sediment on the same Mac. An agent in a terminal, such as Claude Code
 or Codex CLI, uses the `sediment` command for its own work; `sediment help`
@@ -57,7 +57,7 @@ In Claude Code, add this repository's marketplace, then install the plugin:
 
 ```
 /plugin marketplace add unfussy-software/sediment-plugin
-/plugin install sediment-shelf@sediment
+/plugin install cc-shelf@sediment
 ```
 
 Type `/shelf` to open a pane beside the chat. Type to search your shelf, use

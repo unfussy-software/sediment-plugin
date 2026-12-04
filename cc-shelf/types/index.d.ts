@@ -45,6 +45,6 @@ export type ShelfView = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'sediment-shelf': { view: Shaped<ShelfView> }
+    'cc-shelf': { view: Shaped<ShelfView> }
   }
 }
