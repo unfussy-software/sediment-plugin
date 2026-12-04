@@ -40,14 +40,15 @@ const COPY = {
   reading: 'Reading the shelf…',
   emptyShelf: 'Artifacts on your shelf appear here.',
   noMatches: (query: string) => `No artifact on the shelf matches “${query.trim()}”.`,
-  notConnected: 'Claude Code isn’t connected to your shelf, so ↩ inserts the artifact’s link.',
+  notConnected: 'Connect Claude Code to your shelf to attach artifacts with @.',
+  connectHow: 'Press ⇥ then ↩ to connect, or run:',
   connect: 'Connect…',
   connectQuestion:
     'Run “claude mcp add --scope user shelf -- sediment mcp --picker” to connect Claude Code to your shelf in every project?',
   connectYes: 'Connect',
   connectNo: 'Not now',
-  added: 'Claude Code connects to your shelf in its next session. Until then, ↩ inserts the artifact’s link.',
-  notAdded: 'Claude Code couldn’t connect to your shelf. Run this in a terminal, then start a new Claude Code session:',
+  added: 'Connected. Run /reload-plugins, then /shelf, to attach artifacts in this session.',
+  notAdded: 'Claude Code couldn’t connect to your shelf. Run this in a terminal, then /reload-plugins:',
   connectCommand: 'claude mcp add --scope user shelf -- sediment mcp --picker',
   notRunning: 'Sediment isn’t running. Open Sediment, and your shelf appears here.',
   missing:
@@ -121,8 +122,10 @@ export const register: Register = on => {
     if (state.phase === 'missing') return <Text>{COPY.missing}</Text>
     if (state.phase === 'older') return <Text>{COPY.older}</Text>
 
-    // The field, the keys and the excerpt take 8 rows; a line about the server, 2 more.
-    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 8 - (state.connection === 'connected' ? 0 : 2))
+    // The field, the keys and the excerpt take 8 rows; the lines about the
+    // server, up to 4 more.
+    const aboutServer = { connected: 0, notConnected: 4, added: 2, notAdded: 3 }[state.connection]
+    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 8 - aboutServer)
     const first = firstShown(state, room)
     const shown = state.rows.slice(first, first + room)
     const selected = state.rows[state.selected]
@@ -139,9 +142,13 @@ export const register: Register = on => {
         />
         <Text> </Text>
         {state.connection === 'notConnected' && (
-          <Box columnGap={1} marginBottom={1}>
+          <Box flexDirection="column" marginBottom={1}>
             <Text>{COPY.notConnected}</Text>
-            <Button key="connect" label={COPY.connect} onPress={() => void offerToConnect($)} />
+            <Box columnGap={1}>
+              <Button key="connect" label={COPY.connect} onPress={() => void offerToConnect($)} />
+              <Text>{COPY.connectHow}</Text>
+            </Box>
+            <Text bold>{COPY.connectCommand}</Text>
           </Box>
         )}
         {state.connection === 'added' && (
@@ -323,7 +330,7 @@ async function pick($: EngineInterface, id?: string) {
 
 /**
  * Connect…: asks, and only on a yes runs `claude mcp add`. The server joins
- * a new session, never this one, so ↩ keeps inserting links here.
+ * this session at /reload-plugins; until then ↩ keeps inserting links.
  */
 async function offerToConnect($: EngineInterface) {
   if (isConnecting) return

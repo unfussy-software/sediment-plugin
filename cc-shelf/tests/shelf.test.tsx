@@ -617,15 +617,17 @@ for (const version of ['withoutRead', 'plain'] as const) {
 
 // MARK: - without the picker server
 
-test('without the shelf server the pane says so in one line, lists the shelf, and ↩ inserts the link', async ($, on) => {
+test('without the shelf server the pane says how to connect, lists the shelf, and ↩ inserts the link', async ($, on) => {
   const { seen, clock } = world(on, { connected: false })
   await openShelf($, clock)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /isn’t connected/ }))?.text).toBe(
-      'Claude Code isn’t connected to your shelf, so ↩ inserts the artifact’s link.',
+    expect((await ui.find({ type: 'Text', text: /^Connect Claude Code/ }))?.text).toBe(
+      'Connect Claude Code to your shelf to attach artifacts with @.',
     )
     expect(await ui.find({ type: 'Button', key: 'connect' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Press ⇥ then ↩ to connect, or run:' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'claude mcp add --scope user shelf -- sediment mcp --picker' })).toBeDefined()
     expect((await rows(ui)).length).toBe(4)
     expect((await ui.findAll({ type: 'Text' })).at(-1)?.text).toBe('↑ ↓ Choose · ↩ Insert link · ⇥ ↩ Connect… · ⎋ Close')
     await ui.unmount()
@@ -652,7 +654,7 @@ test('Connect… asks first, and a no runs nothing', async ($, on) => {
   await ui.unmount()
 })
 
-test('a yes to Connect… runs claude mcp add, then says it takes a new session', async ($, on) => {
+test('a yes to Connect… runs claude mcp add, then says to run /reload-plugins', async ($, on) => {
   const { seen, clock } = world(on, { connected: false })
   await openShelf($, clock)
   for (const surface of SURFACES) {
@@ -662,8 +664,8 @@ test('a yes to Connect… runs claude mcp add, then says it takes a new session'
     expect(seen.argvs.filter(argv => argv[0] === 'claude')).toEqual([
       ['claude', 'mcp', 'add', '--scope', 'user', 'shelf', '--', 'sediment', 'mcp', '--picker'],
     ])
-    expect((await ui.find({ type: 'Text', text: /next session/ }))?.text).toBe(
-      'Claude Code connects to your shelf in its next session. Until then, ↩ inserts the artifact’s link.',
+    expect((await ui.find({ type: 'Text', text: /^Connected\./ }))?.text).toBe(
+      'Connected. Run /reload-plugins, then /shelf, to attach artifacts in this session.',
     )
     expect(await ui.find({ type: 'Button', key: 'connect' })).toBeUndefined()
     await ui.unmount()
@@ -678,7 +680,7 @@ test('a claude mcp add that fails gives the command to run by hand', async ($, o
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'connect' })
   expect((await ui.find({ type: 'Text', text: /couldn’t connect/ }))?.text).toBe(
-    'Claude Code couldn’t connect to your shelf. Run this in a terminal, then start a new Claude Code session:',
+    'Claude Code couldn’t connect to your shelf. Run this in a terminal, then /reload-plugins:',
   )
   expect((await ui.find({ type: 'Text', text: /^claude mcp add/ }))?.text).toBe(
     'claude mcp add --scope user shelf -- sediment mcp --picker',
