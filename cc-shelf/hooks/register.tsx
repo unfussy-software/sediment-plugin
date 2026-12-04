@@ -19,7 +19,7 @@ import { capable, connect, excerpt, mention, resourceFor, resources, search, SER
 import type { Excerpt, Failure, Resource } from './shelf'
 import { EMPTY, firstShown, stepped } from './view'
 
-const PANE = 'sediment-shelf'
+const PANE = 'cc-shelf'
 
 /** A keystroke's search waits this long for the next one. */
 const SEARCH_DEBOUNCE_MS = 100
@@ -32,7 +32,7 @@ const RETRY_MS = 2_000
 
 // Change the tag when ShelfView changes: it declines what an earlier
 // version stored, which outlives a reload.
-const view = atom({ plugin: 'sediment-shelf', key: 'view' } as const, EMPTY, { shape: 'view-3' })
+const view = atom({ plugin: 'cc-shelf', key: 'view' } as const, EMPTY, { shape: 'view-3' })
 
 /** The pane's lines, one plain sentence each. */
 const COPY = {

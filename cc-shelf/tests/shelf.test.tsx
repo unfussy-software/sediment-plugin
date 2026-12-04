@@ -37,9 +37,9 @@ const ANSWERS: Record<string, Id[]> = {
 }
 
 const PANE = {
-  plugin: 'sediment-shelf',
+  plugin: 'cc-shelf',
   component: 'Pane',
-  requestId: 'sediment-shelf',
+  requestId: 'cc-shelf',
   props: {
     title: 'Shelf',
     isFocused: true,
@@ -252,7 +252,7 @@ test('an empty field lists the recent artifacts, a settling one and an unknown k
   const { seen, clock } = world(on)
   await openShelf($, clock)
   expect(seen.searches).toEqual([[]])
-  expect(seen.opened).toEqual([expect.objectContaining({ id: 'sediment-shelf', focus: true, closeOnEscape: true })])
+  expect(seen.opened).toEqual([expect.objectContaining({ id: 'cc-shelf', focus: true, closeOnEscape: true })])
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await rows(ui)).toEqual([
