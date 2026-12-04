@@ -35,12 +35,22 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 CONTRACT = os.environ.get("SEDIMENT_KIT_CONTRACT") or os.path.join(os.path.dirname(HERE), "contract")
 FIXTURES = os.path.join(CONTRACT, "fixtures")
 
-# Fixtures that belong to one scenario. Every other fixture is the ok shelf's,
-# and answers when a call matches its argv.
-SCENARIO_FIXTURES = {
-    "read-sediment-not-running": "not-running",
-    "read-older-sediment": "different-versions",
+# Fixtures that belong to one scenario, by how their names end: a new one
+# published into contract/ joins its scenario without a change here. Every
+# other fixture is the ok shelf's, and answers when a call matches its argv.
+SCENARIO_SUFFIXES = {
+    "-sediment-not-running": "not-running",
+    "-older-sediment": "different-versions",
 }
+
+
+def scenario_of(name):
+    """The scenario a fixture belongs to, or None for the ok shelf's."""
+    for suffix, scenario in SCENARIO_SUFFIXES.items():
+        if name.endswith(suffix):
+            return scenario
+    return None
+
 UUID = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 
 
@@ -84,7 +94,7 @@ def known_artifacts(fixtures):
     """Every artifact the ok shelf's fixtures show, once each."""
     seen = {}
     for name, f in fixtures.items():
-        if name in SCENARIO_FIXTURES or not isinstance(f.get("stdout"), dict):
+        if scenario_of(name) or not isinstance(f.get("stdout"), dict):
             continue
         out = f["stdout"]
         items = list(out.get("items") or [])
@@ -134,8 +144,13 @@ def answer(argv, scenario, fixtures):
     if scenario == "not-running" and no_launch:
         # Without --no-launch the real command would start Sediment, so the
         # call goes on as if it were running; the kit flags it separately.
+        # A command with a fixture of its own answers from it; any other
+        # gives read's refusal, which is the same for every command.
+        own = f"{command}-sediment-not-running"
+        if own in fixtures:
+            return from_fixture(own, fixtures)
         reply = from_fixture("read-sediment-not-running", fixtures)
-        return reply if command == "read" else Reply(reply.exit_code, None, reply.stderr, None)
+        return Reply(reply.exit_code, None, reply.stderr, None)
 
     if command == "read" and scenario in ("older", "different-versions"):
         return from_fixture("read-older-sediment", fixtures)
@@ -143,7 +158,7 @@ def answer(argv, scenario, fixtures):
     # An exact match against the ok shelf's fixtures answers first.
     if scenario != "empty":
         for name, f in fixtures.items():
-            if name in SCENARIO_FIXTURES or name == "version":
+            if scenario_of(name) or name == "version":
                 continue
             if shape(f["argv"][1:]) == (words, flags):
                 return from_fixture(name, fixtures)
