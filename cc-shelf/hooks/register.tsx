@@ -14,10 +14,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer, UiKeyInput, UiKeyResult } from 'claude-code'
 
-import type { ShelfPhase, ShelfView } from '../types'
-import { capable, connect, excerpt, mention, resourceFor, resources, search, SERVER } from './shelf'
+import type { ShelfPhase, ShelfRow, ShelfView } from '../types'
+import { capable, connect, excerpt, EXCERPT_CHARACTERS, mention, resourceFor, resources, search, SERVER } from './shelf'
 import type { Excerpt, Failure, Resource } from './shelf'
-import { EMPTY, firstShown, stepped } from './view'
+import { EMPTY, firstShown, fitted, stepped } from './view'
 
 const PANE = 'cc-shelf'
 
@@ -29,6 +29,10 @@ const EXCERPT_DEBOUNCE_MS = 150
 const LISTING_FRESH_MS = 10_000
 /** While Sediment isn't running, the pane asks again this often. */
 const RETRY_MS = 2_000
+/** The excerpt's widest line: a wide pane leaves the rest empty, as a page's column does. */
+const EXCERPT_COLUMNS = 96
+/** The rows' `› ` marker: the excerpt starts under the titles. */
+const ROW_INDENT = 2
 
 // Change the tag when ShelfView changes: it declines what an earlier
 // version stored, which outlives a reload.
@@ -122,13 +126,24 @@ export const register: Register = on => {
     if (state.phase === 'missing') return <Text>{COPY.missing}</Text>
     if (state.phase === 'older') return <Text>{COPY.older}</Text>
 
-    // The field, the keys and the excerpt take 8 rows; the lines about the
-    // server, up to 4 more.
+    // The excerpt keeps one width and one height whichever row is selected, so
+    // the keys line stays put; a terminal wraps words, hence the slack.
+    const isTerminal = e.surface === 'terminal'
+    const excerptWidth = Math.max(20, Math.min(EXCERPT_COLUMNS, (e.props.bodyColumns ?? 80) - ROW_INDENT))
+    const excerptRows = Math.ceil((EXCERPT_CHARACTERS + 1) / (excerptWidth * 0.85))
+    // The field and its blank line, the keys and their margin, the excerpt and
+    // its margin; the lines about the server, up to 4 more.
     const aboutServer = { connected: 0, notConnected: 4, added: 2, notAdded: 3 }[state.connection]
-    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 8 - aboutServer)
+    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 5 - excerptRows - aboutServer)
     const first = firstShown(state, room)
     const shown = state.rows.slice(first, first + room)
     const selected = state.rows[state.selected]
+    // A Button doesn't truncate its Texts, so a row's facts are cut to fit
+    // here: one that wrapped would start under the marker, not the title.
+    const lineWidth = (e.props.bodyColumns ?? 80) - ROW_INDENT
+    const facts = (row: ShelfRow) =>
+      isTerminal ? fitted(row.facts, lineWidth - [...row.title].length - 1) : row.facts
+    const hasExcerpt = selected !== undefined && state.excerpt?.id === selected.id && state.excerpt.text !== ''
 
     return (
       <Box flexDirection="column">
@@ -171,16 +186,23 @@ export const register: Register = on => {
         {state.phase === 'ready' &&
           shown.map(row => (
             <Button key={`row-${row.id}`} plain onPress={() => void pick($, row.id)}>
-              <Text bold={row.id === selected?.id} wrap="truncate-end">
+              <Text bold={row.id === selected?.id}>
                 {row.id === selected?.id ? '› ' : '  '}
-                {row.title}
+                {isTerminal ? fitted(row.title, lineWidth) : row.title}
               </Text>
-              {row.facts !== '' && <Text dimColor> {row.facts}</Text>}
+              {facts(row) !== '' && <Text dimColor> {facts(row)}</Text>}
             </Button>
           ))}
-        {state.phase === 'ready' && selected !== undefined && state.excerpt?.id === selected.id && state.excerpt.text !== '' && (
-          <Box flexDirection="column" marginTop={1}>
-            <Text dimColor>{state.excerpt.text}</Text>
+        {state.phase === 'ready' && state.rows.length > 0 && (isTerminal || hasExcerpt) && (
+          <Box
+            key="excerpt"
+            flexDirection="column"
+            marginTop={1}
+            {...(isTerminal
+              ? { paddingLeft: ROW_INDENT, width: excerptWidth + ROW_INDENT, height: excerptRows, overflow: 'hidden' as const }
+              : {})}
+          >
+            {hasExcerpt && <Text dimColor>{state.excerpt?.text ?? ''}</Text>}
           </Box>
         )}
         {state.phase === 'ready' && state.rows.length > 0 && (

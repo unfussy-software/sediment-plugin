@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 
 import { excerptOf, resourceFor } from '../hooks/shelf'
 import type { Resource } from '../hooks/shelf'
-import { EMPTY, firstShown, stepped } from '../hooks/view'
+import { EMPTY, firstShown, fitted, stepped } from '../hooks/view'
 import type { ShelfRow } from '../types'
 
 // A fake `sediment` and a fake Claude Code beneath the mod; no real Sediment
@@ -454,6 +454,16 @@ test('↑ ↓ step through the rows and hold at the first and the last', () => {
   expect(firstShown({ ...view, selected: 0 }, 2)).toBe(0)
 })
 
+test('a row is cut to the pane with an ellipsis rather than wrapped under its marker', () => {
+  expect(fitted('#sediment #ai-agents', 30)).toBe('#sediment #ai-agents')
+  expect(fitted('#sediment #ai-agents', 20)).toBe('#sediment #ai-agents')
+  expect(fitted('#sediment #ai-agents', 12)).toBe('#sediment #…')
+  // A cut that lands after a space doesn't leave it before the ellipsis.
+  expect(fitted('#sediment #ai-agents', 11)).toBe('#sediment…')
+  expect(fitted('#sediment', 1)).toBe('')
+  expect(fitted('#sediment', -4)).toBe('')
+})
+
 test('the selected row shows its first words from read once the selection rests', async ($, on) => {
   const { seen, clock } = world(on)
   await openShelf($, clock)
@@ -505,6 +515,27 @@ test('the excerpt never opens with the title the row already shows', () => {
   expect(long.startsWith('word word')).toBe(true)
   expect(long.endsWith('…')).toBe(true)
   expect(long.length).toBeLessThanOrEqual(281)
+})
+
+test('the excerpt keeps one place in the terminal: under the titles, at most 96 wide, its height kept before it is read', async ($, on) => {
+  const long = `Pricing review ${'margin '.repeat(60)}`
+  const { clock } = world(on, { bodies: { A1: long } })
+  await openShelf($, clock)
+  const boxes: unknown[] = []
+  for (const bodyColumns of [60, 200]) {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns } })
+    // Before the excerpt is read, its room is already kept.
+    boxes.push((await ui.find({ key: 'excerpt' }))?.props)
+    await clock.advance(150)
+    // Once read, it fills that room and the room doesn't change.
+    expect((await ui.find({ key: 'excerpt' }))?.text).toMatch(/^margin margin/)
+    expect((await ui.find({ key: 'excerpt' }))?.props).toEqual(boxes.at(-1))
+    await ui.unmount()
+  }
+  expect(boxes).toEqual([
+    expect.objectContaining({ paddingLeft: 2, width: 60, height: 6, overflow: 'hidden' }),
+    expect.objectContaining({ paddingLeft: 2, width: 98, height: 4, overflow: 'hidden' }),
+  ])
 })
 
 test('a page that is only its title shows no excerpt line at all', async ($, on) => {
