@@ -1,0 +1,62 @@
+{
+  "argv" : [
+    "sediment",
+    "search",
+    "quarterly",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "search.json",
+  "stderr" : null,
+  "stdout" : {
+    "ok" : true,
+    "schema_version" : 1,
+    "search" : {
+      "recents" : false,
+      "rows" : [
+        {
+          "archived" : false,
+          "content_hash" : "e718d10b8a1fd000af8281479878fdef4cc9556a20c0a09b6d807487e368c620",
+          "created_at" : "2026-11-30T09:30:00Z",
+          "deleted_at" : null,
+          "description" : "Numbers by region. #finance #q3",
+          "file_name" : "report.html",
+          "id" : "E621E1F8-C36C-495A-93FC-0C247A3E6E5F",
+          "kind" : "artifact",
+          "link" : "sediment://a/7647gzhgvc95d97z0c4hx3wvjz",
+          "matched_in" : "name",
+          "modified_at" : "2026-11-30T09:30:00Z",
+          "path" : "/Users/me/Documents/Shelf/report.html",
+          "size_bytes" : 100,
+          "starred" : false,
+          "tags" : [
+            "finance",
+            "q3"
+          ],
+          "title" : "Quarterly report"
+        },
+        {
+          "archived" : false,
+          "content_hash" : "871a058ae3dd5d67e5ed836c6d14438b2cf4254c98d7695c5edf33febec67afa",
+          "created_at" : "2026-11-28T16:00:00Z",
+          "deleted_at" : null,
+          "description" : "#team",
+          "file_name" : "notes.html",
+          "id" : "3B6F1D2A-7C44-4E0B-9A51-2F8E6D0C1B93",
+          "kind" : "artifact",
+          "link" : "sediment://a/1vdwejmz249r5smm9fhspgr6wk",
+          "matched_in" : "content",
+          "modified_at" : "2026-11-28T16:00:00Z",
+          "path" : "/Users/me/Documents/Shelf/notes.html",
+          "size_bytes" : 99,
+          "starred" : true,
+          "tags" : [
+            "team"
+          ],
+          "title" : "Weekly notes"
+        }
+      ],
+      "trashed_matches" : 0
+    }
+  }
+}

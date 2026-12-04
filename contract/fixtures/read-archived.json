@@ -1,0 +1,21 @@
+{
+  "argv" : [
+    "sediment",
+    "read",
+    "sediment://a/4d5hf723st9ebbfs31n71z5m45",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "read.json",
+  "stderr" : {
+    "error" : {
+      "code" : "item_not_found",
+      "hint" : "Restore it in Sediment (⇧⌘A), then read it.",
+      "message" : "“Old plan” is in the Archive, and `read` reads the Shelf alone.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}
