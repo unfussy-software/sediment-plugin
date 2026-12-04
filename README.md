@@ -60,17 +60,18 @@ Works in conversations that run on your Mac, not on the web or on mobile.
    ```
    /plugin marketplace add unfussy-software/sediment-plugin
    /plugin install cc-shelf@sediment
+   /reload-plugins
    ```
 
 2. Run `/shelf`. Type to search, ↑ ↓ to choose, ↩ to insert a mention.
-3. Choose **Connect…** in the pane (⇥ ↩) once to enable the `@` menu as well:
-   from the next session, `@shelf:` lists your pages.
+3. Choose **Connect…** in the pane (⇥ ↩) once to enable the `@` menu as well,
+   then run `/reload-plugins`: `@shelf:` lists your pages.
 
 A mention such as `@shelf:pricing-memo` attaches the page's title, link and
 text. Until the `@` menu is enabled, ↩ inserts the page's link, which the
 agent reads with `sediment read`.
 
-To use the `@` menu picker alone, without the pane, run this:
+To use the `@` menu picker alone, without the pane, run this, then `/reload-plugins` in any open session:
 
 ```
 claude mcp add --scope user shelf -- sediment mcp --picker
