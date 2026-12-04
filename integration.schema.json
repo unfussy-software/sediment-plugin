@@ -29,10 +29,10 @@
         "required": ["harness", "level", "tested_version", "tested_on", "install"],
         "properties": {
           "harness": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
-          "level": { "enum": [1, 2, 3, 4] },
-          "tested_version": { "type": ["string", "null"] },
-          "tested_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
-          "install": { "type": "string", "minLength": 1 }
+          "level": { "enum": [1, 2, 3, 4], "description": "What it gives the person in that app. 3: the picked page reaches the conversation, as its text unless the app or its agent opens the link itself. See docs/manifest.md." },
+          "tested_version": { "type": ["string", "null"], "description": "The app's version on the last tested run: a run by hand in the real app, against the kit's fake or a real Sediment. null when the app shows no version." },
+          "tested_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The date of that tested run by hand in the real app, YYYY-MM-DD. The contract's version is in contract, not here." },
+          "install": { "type": "string", "minLength": 1, "description": "The exact steps or command, through the app's own way of installing. From this repository, it installs the default branch, main, which takes dev after each Sediment release." }
         }
       }
     },

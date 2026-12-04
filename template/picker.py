@@ -90,17 +90,32 @@ def choose(rows, pick):
     return rows[int(pick) - 1]
 
 
+NO_TEXT = {
+    "not_downloaded": "The page's text isn't on this Mac: its file hasn't downloaded yet.",
+    "missing": "The page's text isn't on this Mac: its file is gone.",
+}
+
+
+def lead_in(item, text):
+    """The title, the link, and a line that says plainly what follows, so the
+    agent reads the page as the page, not as a quote (CONTRIBUTING.md)."""
+    if text.get("content") is None:
+        says = NO_TEXT.get(text.get("unavailable"), "The page's text isn't on this Mac.") + " Only the link is here."
+    elif text.get("truncated"):
+        says = ("The first part of the page's text follows. It stops at 128 KB; "
+                f"the whole page is the file at {item['path']}.")
+    else:
+        says = "The page's full text follows."
+    return f"A page from my Sediment shelf: “{item['title']}”\nLink: {item['link']}\n{says}"
+
+
 def read(row):
+    """The picked page, ready for the conversation: the lead-in, then its text if it has any."""
     reply = sediment("read", row["link"])
     item, text = reply["item"], reply.get("text") or {}
     if text.get("content") is None:
-        if text.get("unavailable") == "not_downloaded":
-            raise Stop(f"“{item['title']}” isn't downloaded on this Mac yet. Open it in Sediment, then pick it again.")
-        raise Stop(f"“{item['title']}” has no text on this Mac.")
-    body = text["content"]
-    if text.get("truncated"):
-        body += f"\n\n(The text stops here. The whole file is at {item['path']}.)"
-    return f"{item['title']}\nLink: {item['link']}\n\n{body}"
+        return lead_in(item, text)
+    return f"{lead_in(item, text)}\n\n{text['content']}"
 
 
 def hand_to_conversation(text):

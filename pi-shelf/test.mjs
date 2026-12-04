@@ -4,10 +4,12 @@
 //
 // Pi isn't needed: the test loads the extension with a stand-in for Pi that
 // runs `sediment` the way pi.exec does (no shell, a missing command is exit 1),
-// picks the first row in the list, and records what the person would see.
-// Node's standard library only.
+// picks the first row in the list, and records what the person would see. It
+// also drives shelf.js's steps on their own, for the replies no search leads
+// to. Node's standard library only.
 import { spawn } from "node:child_process";
 import piShelf from "./index.js";
+import { forPrompt, read } from "./shelf.js";
 
 const scenario = process.env.SEDIMENT_KIT_SCENARIO || "ok";
 
@@ -23,13 +25,17 @@ function exec(command, args, env) {
   });
 }
 
-/** Runs `/shelf <args>` once. `pick` chooses from the list: a row number, or null for Escape. */
-async function shelf(args, { pick = 1, env = process.env, mode = "tui" } = {}) {
+/**
+ * Runs `/shelf <args>` once. `pick` chooses from the list: a row number, or
+ * null for Escape. `link` swaps the picked row's link for another before the read.
+ */
+async function shelf(args, { pick = 1, mode = "tui", link } = {}) {
   const seen = { list: null, editor: "", notes: [] };
   const commands = {};
   piShelf({
     registerCommand: (name, options) => (commands[name] = options),
-    exec: (command, argv) => exec(command, argv, env),
+    exec: (command, argv) => exec(command, argv.map((arg) => (link && arg.startsWith("sediment://") ? link : arg)),
+                                  process.env),
   });
   const ctx = {
     hasUI: true,
@@ -57,11 +63,40 @@ function show(seen) {
   return lines.join("\n");
 }
 
+// The lead-in, in each of its three forms (CONTRIBUTING.md, “Framing a page
+// for an agent”).
+const QUARTERLY = "sediment://a/7647gzhgvc95d97z0c4hx3wvjz";
+const FIELD_NOTES = "sediment://a/64y2md56rk9sttdj9xa7kv422f"; // read-not-downloaded.json
+const FULL = `A page from my Sediment shelf: “Quarterly report”
+Link: ${QUARTERLY}
+The page's full text follows.
+
+Quarterly numbers by region: the north is up and the south is flat.
+
+`;
+const TRUNCATED = `A page from my Sediment shelf: “Long read”
+Link: sediment://a/1111111111111111111111111
+The first part of the page's text follows. It stops at 128 KB; the whole page is the file at /Users/me/Documents/Shelf/long.html.
+
+The first 128 KB…
+
+`;
+const NOT_DOWNLOADED = `A page from my Sediment shelf: “Field notes”
+Link: ${FIELD_NOTES}
+The page's text isn't on this Mac: its file hasn't downloaded yet. Only the link is here.
+
+`;
+const MISSING = `A page from my Sediment shelf: “Field notes”
+Link: ${FIELD_NOTES}
+The page's text isn't on this Mac: its file is gone. Only the link is here.
+
+`;
+
 const EXPECT = {
   ok: ["1. Quarterly report  2026-11-30  #finance #q3", "2. Weekly notes  2026-11-28  #team",
-       "From my Sediment shelf, “Quarterly report” (sediment://a/7647gzhgvc95d97z0c4hx3wvjz):",
-       "Quarterly numbers by region", "“Quarterly report” is in the prompt."],
+       "“Quarterly report” is in the prompt."],
   empty: ["Nothing on your shelf matches."],
+  "not-installed": ["The sediment command isn't installed. Install Sediment, then link the command in Sediment's Settings ▸ Terminal."],
   "not-running": ["Sediment isn't running. Open Sediment, then try again."],
   older: ["This Sediment is older than /shelf needs. Update Sediment, then try again."],
   "different-versions": ["different versions"],
@@ -80,11 +115,23 @@ function expect(name, seen, wanted, unwanted = []) {
   return shown;
 }
 
+function expectText(name, actual, wanted) {
+  if (actual !== wanted) failures.push(`${name}: the prompt held:\n${actual}\nIt should have held:\n${wanted}`);
+}
+
+/** The text of a prompt as forPrompt builds it. */
+function prompt(page) {
+  const { header, body, end } = forPrompt(page);
+  return header + body + end;
+}
+
 const main = await shelf("quarterly");
 const shown = expect(`/shelf quarterly in ${scenario}`, main, EXPECT[scenario] || []);
 if (scenario !== "ok" && main.editor) failures.push(`In ${scenario}, /shelf put text in the prompt:\n${main.editor}`);
 
 if (scenario === "ok") {
+  // The page goes in with the lead-in that says it's the page's full text.
+  expectText("/shelf quarterly", main.editor, FULL);
   // Escape leaves the prompt as it was, and reads nothing.
   const cancelled = await shelf("quarterly", { pick: null });
   if (cancelled.editor || cancelled.notes.length) failures.push(`Escape changed something:\n${show(cancelled)}`);
@@ -93,11 +140,29 @@ if (scenario === "ok") {
   // Words starting # find tags, which aren't pages.
   expect("/shelf #finance", await shelf("#finance"), ["Words starting # find tags, not pages."]);
   // Over RPC, where a paste replaces the editor's text, the page still goes in whole.
-  expect("/shelf over RPC", await shelf("quarterly", { mode: "rpc" }),
-    ["From my Sediment shelf, “Quarterly report”", "Quarterly numbers by region"]);
-  // Without the sediment command, one plain line.
-  expect("/shelf without the command", await shelf("quarterly", { env: { ...process.env, PATH: "/nonexistent" } }),
-    ["The sediment command isn't installed."]);
+  expectText("/shelf over RPC", (await shelf("quarterly", { mode: "rpc" })).editor, FULL);
+  // A page not downloaded on this Mac: its link alone, with why, and a warning.
+  const notDownloaded = await shelf("quarterly", { link: FIELD_NOTES });
+  expectText("/shelf on a page not downloaded", notDownloaded.editor, NOT_DOWNLOADED);
+  expect("/shelf on a page not downloaded", notDownloaded,
+    ["warning: “Field notes” isn't downloaded on this Mac yet, so only its link is in the prompt."]);
+
+  // The steps on their own, for replies no search leads to.
+  const sedimentRun = (argv) => exec("sediment", argv, process.env);
+  const fieldNotes = await read(sedimentRun, { title: "Field notes", link: FIELD_NOTES });
+  expectText("read, then forPrompt, on a page not downloaded", prompt(fieldNotes), NOT_DOWNLOADED);
+  expectText("forPrompt on a page whose file is gone",
+    prompt({ ...fieldNotes, unavailable: "missing" }), MISSING);
+  // `read` answers with at most 128 KB of text, and says when it stopped short.
+  const longRead = {
+    ok: true, schema_version: 1,
+    item: { title: "Long read", link: "sediment://a/1111111111111111111111111",
+            path: "/Users/me/Documents/Shelf/long.html" },
+    text: { content: "The first 128 KB…", truncated: true },
+  };
+  const truncated = await read(async () => ({ code: 0, stdout: JSON.stringify(longRead), stderr: "", killed: false }),
+    { title: "Long read", link: longRead.item.link });
+  expectText("read, then forPrompt, on a page past 128 KB", prompt(truncated), TRUNCATED);
 }
 
 if (failures.length) {

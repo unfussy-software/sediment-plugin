@@ -27,17 +27,24 @@ export default function piShelf(pi) {
         const page = await read(run, rows[labels.indexOf(chosen)]);
         const { header, body, end } = forPrompt(page);
         if (ctx.mode === "tui") {
-          // The header as text, so you see which page it is; the body pasted,
+          // The lead-in as text, so you see which page it is; the body pasted,
           // so Pi folds a long page into one line and sends it whole; then a
           // blank line, outside the fold, for your question.
           ctx.ui.setEditorText(header);
-          ctx.ui.pasteToEditor(body);
-          ctx.ui.pasteToEditor(end);
+          if (body) ctx.ui.pasteToEditor(body);
+          if (end) ctx.ui.pasteToEditor(end);
         } else {
           // Elsewhere (RPC) a paste replaces the editor's text, so set it once.
           ctx.ui.setEditorText(header + body + end);
         }
-        ctx.ui.notify(`“${page.title}” is in the prompt. Add your question, then send it.`, "info");
+        if (page.text === null) {
+          const why = page.unavailable === "not_downloaded"
+            ? "isn't downloaded on this Mac yet, so only its link is in the prompt. Open it in Sediment to download it."
+            : "has no text on this Mac, so only its link is in the prompt.";
+          ctx.ui.notify(`“${page.title}” ${why}`, "warning");
+        } else {
+          ctx.ui.notify(`“${page.title}” is in the prompt. Add your question, then send it.`, "info");
+        }
       } catch (error) {
         if (error instanceof Stop) {
           ctx.ui.notify(error.message, error.level);

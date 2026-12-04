@@ -28,15 +28,25 @@ A level says what the person gets in their app, not how you build it.
 |---|---|
 | 1 · Files | Their agent can file pages to the shelf and find them. |
 | 2 · Reads | Their agent can read the shelf when they ask in words. |
-| 3 · Picks | They choose a page themselves, and it reaches the conversation. |
+| 3 · Picks | They choose a page themselves, and the page reaches the conversation: its text, or its link alone where the app or its agent opens the link itself. |
 | 4 · Browses | A live view beside the chat: search, an excerpt, tags. |
 
 A picker, level 3, does four things. It searches with
 `sediment search <words> --json --no-launch`. It shows the rows. It reads the
-pick with `sediment read <link> --json --no-launch`. It puts the text in the
-conversation. Before any of that, it runs the capability check,
-`sediment --version --json`, to see that this Sediment has the commands it
-needs.
+pick with `sediment read <link> --json --no-launch`. It puts the page's text
+in the conversation, after a lead-in that says what follows (below). Before
+any of that, it runs the capability check, `sediment --version --json`, to see
+that this Sediment has the commands it needs.
+
+Level 3 means the page itself reaches the conversation, so inserting its text
+is the default. A link alone is enough only in two cases:
+
+- the app attaches the content itself when it sees the link, as Claude Code's
+  `@` menu does, or
+- the app's agent can read the link on its own, every time: a tool of its
+  own, not a command its shell may or may not find.
+
+A link the agent may not be able to open is a page that didn't arrive.
 
 ## The rules
 
@@ -46,18 +56,55 @@ rule in these words.
 - **Pass --no-launch unless the person asked to open Sediment.** Without it,
   a command starts Sediment when it isn't running. A person who asked for a
   page didn't ask for an app to open.
-- **Show a person the Shelf only, never the Archive or the Trash.** `search`
-  and `read` already leave them out. `find` doesn't: skip the rows where
-  `archived` is true.
+- **Show a person the Shelf only, never the Archive or the Trash.** `read`
+  leaves both out, and `search` leaves out the Trash. Rows from `search` and
+  `find` can carry `archived: true`: a picker drops them.
 - **Reach the shelf only through the sediment command, never the shelf folder
   or Sediment's files.** They change between releases. The command doesn't.
 - **Call only the contract's commands: --version, search, find and read, with
   --json.** Other commands, and text without `--json`, can change. (`read`
   without `--json` prints text the contract describes, so that one is fine.)
+- **Handle "Sediment's command isn't installed" with a plain line, never a
+  crash.** Tell the person to install Sediment and link its command (Sediment's
+  Settings ▸ Terminal).
 - **Handle "Sediment isn't running" with a plain line, never a crash.** Tell
   the person to open Sediment.
 - **Handle "this Sediment is older than the contract I need" with a plain
   line, never a crash.** Tell the person to update Sediment.
+
+## Framing a page for an agent
+
+When the page's text goes in the conversation, put a lead-in before it: the
+title, the link, and one line that says plainly what follows. Without that
+line, the agent may take the text for a quote the person pasted. One did: it
+answered from the page, then said it "couldn't open the sediment:// link" and
+was going on "the text you quoted".
+
+```
+A page from my Sediment shelf: “Quarterly report”
+Link: sediment://a/7647gzhgvc95d97z0c4hx3wvjz
+The page's full text follows.
+
+Quarterly numbers by region: the north is up and the south is flat.
+```
+
+The third line depends on `read`'s `text`
+([contract/README.md](contract/README.md)):
+
+| `text` | The third line | Then |
+|---|---|---|
+| `content`, `truncated` false | The page's full text follows. | The text. |
+| `content`, `truncated` true | The first part of the page's text follows. It stops at 128 KB; the whole page is the file at `<path>`. | The text. |
+| `content` null, `unavailable` `not_downloaded` | The page's text isn't on this Mac: its file hasn't downloaded yet. Only the link is here. | Nothing. |
+| `content` null, `unavailable` `missing` | The page's text isn't on this Mac: its file is gone. Only the link is here. | Nothing. |
+| `content` null, any other `unavailable` | The page's text isn't on this Mac. Only the link is here. | Nothing. |
+
+`<path>` is the item's `path`. Running `sediment read <link>` again gives the
+same first 128 KB, so the whole page is the file. When the page has no text,
+tell the person too, so they know only its link went in.
+
+`pi-shelf/shelf.js` (`leadIn`) and `template/picker.py` (`lead_in`) build this
+lead-in, word for word.
 
 ## Start from the template
 
@@ -82,6 +129,30 @@ the command the kit runs to try your integration.
 
 [docs/manifest.md](docs/manifest.md) lists every key.
 
+### Install lines name the default branch
+
+An `install` line that installs from this repository installs from its
+default branch, `main`. `main` takes `dev` after each Sediment release. So a
+first-party change that needs a new `sediment` command reaches people after
+the Sediment release that brings the command, not when it merges to `dev`.
+
+To try an integration that hasn't reached `main` yet, install from `dev`
+where the app's installer takes a branch. In Pi:
+
+```
+pi install git:github.com/unfussy-software/sediment-plugin@dev
+```
+
+Keep `install` itself on `main`: it's what people run.
+
+### A tested run
+
+`tested_version` and `tested_on` record a run by hand in the real app: you
+installed the integration, used it as a person would, and it did what its
+level says. `tested_version` is the app's version on that run, `tested_on` its
+date. The Sediment side of that run may be the kit's fake or a real Sediment.
+The contract's version is already in `contract`.
+
 ## Run the kit
 
 The kit tries your integration without Sediment. It puts a fake `sediment`
@@ -94,19 +165,46 @@ kit/check-integration myapp-shelf
 ```
 
 The fake answers from `contract/fixtures/`, the replies Sediment's own tests
-recorded. Your test is run in five scenarios:
+recorded. Your test is run in six scenarios:
 
 | Scenario | The fake plays |
 |---|---|
 | `ok` | Sediment running, with a small shelf. |
 | `empty` | Sediment running, with nothing on the shelf. |
+| `not-installed` | No `sediment` command at all. The kit takes it off `PATH`, a real one included, so running it fails as a missing command does (`ENOENT`, or exit 127 from a shell). |
 | `not-running` | Sediment not running. Every call with `--no-launch` fails with `app_unavailable`. |
 | `older` | An older Sediment. Its capability check lacks `read`. |
 | `different-versions` | A command and an app of different versions. `read` fails with `invalid_argument`. |
 
 The fake sets `SEDIMENT_KIT_SCENARIO` to the scenario's name, so your test can
 check what your integration printed in each one. Your test passes when it
-exits 0. To run one scenario, add `--scenario older`.
+exits 0 without crashing. To run one scenario, add `--scenario older`.
+
+In `not-installed`, your integration passes when it tells the person
+Sediment's command isn't installed, without crashing. The kit makes no call
+to see, so check the line in your test.
+
+### What counts as a crash
+
+The kit fails a scenario when your test exits non-zero, runs past 60 seconds,
+or prints any of these, on stdout or stderr, even when it exits 0:
+
+- `Traceback (most recent call last)`, Python's uncaught exception
+- a line that starts `panic:`, Go's
+- `UnhandledPromiseRejection`, Node's
+- a line that starts `Uncaught `
+- a stack frame: an indented line `at <name> (<file>:<line>:<column>)`
+
+So a test that prints a stack trace it caught on purpose fails too. Print the
+plain line the person would see instead.
+
+### Runtimes
+
+A test may rely on `python3` and `node`, and nothing else. CI sets up both
+(Python 3 and Node's LTS), and the kit keeps them on `PATH` in every
+scenario. Write the test against their standard libraries: no packages to
+install, no build step, no other tool. The integration itself may need more,
+in its app; its test can't.
 
 The fake writes each call it answers as one JSON line to the file named in
 `SEDIMENT_KIT_LOG`:
@@ -123,6 +221,41 @@ calls.
 
 If you change the kit itself, run its own tests too:
 `python3 -m unittest discover kit/tests`.
+
+## Testing an integration that runs inside its app
+
+An extension that runs inside its app can't run on its own, and the kit has
+no app. Split it in two, and test both halves without the app:
+
+1. **The contract's steps in a module of their own**: the capability check,
+   search, read and the lead-in. They take a function that runs `sediment`,
+   and know nothing of the app. Your test drives them with the kit's fake,
+   including for replies no search leads to, such as a page with no text.
+2. **The app's entry point, with a stand-in for the app.** Load the real
+   extension and hand it a small object that plays the app's UI: a list that
+   picks a row, an editor that records its text, a place for notices. Run the
+   command, then check what the person would have seen.
+
+[`pi-shelf/test.mjs`](pi-shelf/test.mjs) is the worked example. It loads
+`index.js` with a stand-in for Pi, runs `/shelf` in each scenario, and drives
+`shelf.js`'s `read` and `forPrompt` on their own for the lead-in's other
+forms.
+
+The stand-in should behave as the app does where it matters. Pi's `pi.exec`
+reports a missing command as exit 1 with `ENOENT` in stderr, so the stand-in
+does too.
+
+### Notes for Pi
+
+- `pi install git:` takes a whole repository, not a folder in it. Pi reads the
+  root `package.json`, which lists `pi-shelf`'s extension.
+- `ctx.ui.select` takes strings only, so rows are numbered to keep two pages
+  with the same title apart.
+- In Pi's own screen, `setEditorText` clears paste markers. Set the lead-in
+  first, then paste the text, so a long page folds into one line. Over RPC a
+  paste replaces the editor's text, so set it all at once there.
+- `pi.exec` reports a missing command as exit 1, not an error. Look for
+  `ENOENT` in stderr to tell "not installed" from a failure.
 
 ## Pull requests
 
@@ -144,8 +277,8 @@ written. After that, your folder is yours: CI checks each change.
 
 We mark a community integration `unmaintained` when either of these happens:
 
-- It goes two Sediment minor versions without a tested run: its `tested_on`
-  is older than both releases.
+- It goes two Sediment minor versions without a tested run (above): its
+  `tested_on` is older than both releases.
 - Its kit fails, and its maintainer hasn't answered for 30 days.
 
 Anyone can take it on again: fix it, update `tested_on`, and send a pull
