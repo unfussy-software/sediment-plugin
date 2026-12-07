@@ -50,6 +50,28 @@ def integration_folders():
         yield entry
 
 
+def check_steps(rule, where, steps):
+    """A harness's optional steps: its install as commands, one per entry."""
+    if not isinstance(steps, list) or not steps:
+        fail(rule, f"{where}: steps lists at least one step")
+        return
+    for number, step in enumerate(steps, 1):
+        at = f"{where}: step {number}"
+        if not isinstance(step, dict) or set(step) != {"in", "run"}:
+            found = sorted(step) if isinstance(step, dict) else step
+            fail(rule, f"{at} has in and run and no other key, not {found!r}")
+            continue
+        if not isinstance(step["in"], str) or not step["in"].strip():
+            fail(rule, f"{at}'s in says where its commands are run")
+        run = step["run"]
+        if not isinstance(run, list) or not run or not all(isinstance(c, str) and c.strip() for c in run):
+            fail(rule, f"{at}'s run lists at least one command, none of them empty")
+            continue
+        for command in run:
+            if "\n" in command or "\r" in command:
+                fail(rule, f"{at} has a command with a newline, {command!r}: give each its own entry")
+
+
 def check_manifest(folder):
     rule = "every integration has a valid integration.json"
     if not os.path.isfile(path(folder, "integration.json")):
@@ -86,6 +108,8 @@ def check_manifest(folder):
             fail(rule, f"{folder} {name}: tested_on is a date, YYYY-MM-DD")
         if not str(h.get("install", "")).strip():
             fail(rule, f"{folder} {name}: install says how to install it")
+        if "steps" in h:
+            check_steps(rule, f"{folder} {name}", h["steps"])
     # The kit's test (kit/check-integration), optional.
     test = m.get("test")
     if test is not None:

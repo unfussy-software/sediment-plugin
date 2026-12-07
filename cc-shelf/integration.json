@@ -13,7 +13,8 @@
       "level": 4,
       "tested_version": "2.1.335",
       "tested_on": "2026-12-04",
-      "install": "In Claude Code, run /plugin marketplace add unfussy-software/sediment-plugin, then /plugin install cc-shelf@sediment and /reload-plugins."
+      "install": "In Claude Code, run /plugin marketplace add unfussy-software/sediment-plugin, then /plugin install cc-shelf@sediment and /reload-plugins.",
+      "steps": [{"in": "Claude Code", "run": ["/plugin marketplace add unfussy-software/sediment-plugin", "/plugin install cc-shelf@sediment", "/reload-plugins"]}]
     }
   ]
 }
