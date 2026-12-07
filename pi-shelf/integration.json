@@ -16,7 +16,8 @@
       "level": 3,
       "tested_version": "1.8.0",
       "tested_on": "2026-12-04",
-      "install": "pi install git:github.com/unfussy-software/sediment-plugin"
+      "install": "pi install git:github.com/unfussy-software/sediment-plugin",
+      "steps": [{"in": "a terminal", "run": ["pi install git:github.com/unfussy-software/sediment-plugin"]}]
     }
   ],
   "test": {
