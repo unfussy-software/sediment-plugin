@@ -127,6 +127,10 @@ the command the kit runs to try your integration.
 "test": { "command": "python3 test.py", "cwd": "." }
 ```
 
+If your install is made of commands, give them in `steps` as well as in
+`install`, so a person can copy each one whole. Menu instructions go in
+`install` alone.
+
 [docs/manifest.md](docs/manifest.md) lists every key.
 
 ### Install lines name the default branch
@@ -143,7 +147,7 @@ where the app's installer takes a branch. In Pi:
 pi install git:github.com/unfussy-software/sediment-plugin@dev
 ```
 
-Keep `install` itself on `main`: it's what people run.
+Keep `install` and `steps` on `main`: they're what people run.
 
 ### A tested run
 
@@ -272,8 +276,9 @@ from `dev` alone.
   the marketplace files.
 
 A maintainer reviews a community integration's first pull request. We check
-that it keeps the rules, that the kit passes, and that `install` works as
-written. After that, your folder is yours: CI checks each change.
+that it keeps the rules, that the kit passes, and that `install`, and any
+`steps`, work as written. After that, your folder is yours: CI checks each
+change.
 
 We mark a community integration `unmaintained` when either of these happens:
 

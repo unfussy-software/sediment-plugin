@@ -48,6 +48,39 @@ Each harness entry:
 | `tested_version` | The app's version on the last tested run, or `null` when the app shows none. |
 | `tested_on` | The date of the last tested run, `YYYY-MM-DD`. |
 | `install` | The exact steps or command that install it, through the app's own way of installing. From this repository, that installs the default branch, `main`. |
+| `steps` | Optional. The same install as a list of commands, when it is made of commands. Below. |
+
+### Install steps
+
+When the install is made of commands, give them in `steps` too, each on its
+own, so a person can copy each one whole. A reader that knows `steps` shows
+them in place of `install`. `install` stays required and says the same thing
+in one line, for readers that don't.
+
+```json
+"install": "In Claude Code, run /plugin marketplace add unfussy-software/sediment-plugin, then /plugin install cc-shelf@sediment and /reload-plugins.",
+"steps": [
+  {
+    "in": "Claude Code",
+    "run": [
+      "/plugin marketplace add unfussy-software/sediment-plugin",
+      "/plugin install cc-shelf@sediment",
+      "/reload-plugins"
+    ]
+  }
+]
+```
+
+`steps` lists at least one step, and a step has these two keys and no other:
+
+| Key | What it says |
+|---|---|
+| `in` | Where the commands are run: the app's name as people know it, such as "Claude Code", or "a terminal". |
+| `run` | The commands, in order, each exactly as typed, one per entry. |
+
+Leave `steps` out when the install is menu instructions, such as choosing
+items in an app's settings: there is no command to copy, and `install` says
+it all.
 
 ### A tested run
 
@@ -66,7 +99,8 @@ first-party change that needs a new `sediment` command reaches people after
 that release. To try an integration before it reaches `main`, install from
 `dev` where the app's installer takes a branch, such as
 `pi install git:github.com/unfussy-software/sediment-plugin@dev`. Don't put
-`@dev` in `install`.
+`@dev` in `install`. `steps` follow the same rule: their commands leave the
+branch out too.
 
 ## The test
 

@@ -55,16 +55,26 @@ Works in conversations that run on your Mac, not on the web or on mobile.
 
 ### Claude Code
 
-1. Install `cc-shelf`:
+1. Add the marketplace:
 
    ```
    /plugin marketplace add unfussy-software/sediment-plugin
+   ```
+
+2. Install `cc-shelf`:
+
+   ```
    /plugin install cc-shelf@sediment
+   ```
+
+3. Reload plugins:
+
+   ```
    /reload-plugins
    ```
 
-2. Run `/shelf`. Type to search, ↑ ↓ to choose, ↩ to insert a mention.
-3. Choose **Connect…** in the pane (⇥ ↩) once to enable the `@` menu as well,
+4. Run `/shelf`. Type to search, ↑ ↓ to choose, ↩ to insert a mention.
+5. Choose **Connect…** in the pane (⇥ ↩) once to enable the `@` menu as well,
    then run `/reload-plugins`: `@shelf:` lists your pages.
 
 A mention such as `@shelf:pricing-memo` attaches the page's title, link and
