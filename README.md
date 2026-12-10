@@ -104,7 +104,8 @@ See [`pi-shelf/README.md`](pi-shelf/README.md).
 
 - **Local only.** Integrations reach Sediment through the `sediment` command,
   which talks to the app over a local socket. None opens a network connection.
-- **Shelf only.** Pickers never show the Archive or the Trash.
+- **Shelf first.** Pickers show the Shelf. `/shelf` in Claude Code lists the
+  Archive's matches only when you ask, behind one row; none shows the Trash.
 - **No launching.** A picker never starts Sediment; it reports that Sediment
   isn't running.
 - **No deleting.** The `sediment` plugin files and finds; it can't delete.
