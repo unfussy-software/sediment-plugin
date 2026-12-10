@@ -7,6 +7,11 @@
 // choose, ↩ to insert, ⎋ to close. Nothing here launches Sediment: every
 // call that reaches it carries `--no-launch`.
 //
+// The Shelf is eager, the Archive lazy: a query lists the Shelf's matches,
+// then one row, "N more in the Archive ›". ↩ on it lists the Archive's
+// matches; ⎋ there comes back to the Shelf's. An archived pick inserts its
+// link and title, never a mention: the `@` menu lists the Shelf alone.
+//
 // Without the picker server, ↩ inserts the artifact's link and title, which
 // an agent reads with `sediment read`, and the pane offers to connect the
 // server: Connect… asks first, and only a yes runs `claude mcp add`.
@@ -17,7 +22,19 @@ import type { EngineInterface, Register, Timer, UiKeyInput, UiKeyResult } from '
 import type { ShelfPhase, ShelfRow, ShelfView } from '../types'
 import { capable, connect, excerpt, EXCERPT_CHARACTERS, mention, resourceFor, resources, search, SERVER } from './shelf'
 import type { Excerpt, Failure, Resource } from './shelf'
-import { EMPTY, firstShown, fitted, stepped } from './view'
+import {
+  afterEscape,
+  EMPTY,
+  firstShown,
+  fitted,
+  intoArchive,
+  offersArchive,
+  onArchiveRow,
+  selectable,
+  selectedRow,
+  shown as artifactsOf,
+  stepped,
+} from './view'
 
 const PANE = 'cc-shelf'
 
@@ -36,7 +53,7 @@ const ROW_INDENT = 2
 
 // Change the tag when ShelfView changes: it declines what an earlier
 // version stored, which outlives a reload.
-const view = atom({ plugin: 'cc-shelf', key: 'view' } as const, EMPTY, { shape: 'view-3' })
+const view = atom({ plugin: 'cc-shelf', key: 'view' } as const, EMPTY, { shape: 'view-4' })
 
 /** The pane's lines, one plain sentence each. */
 const COPY = {
@@ -44,6 +61,9 @@ const COPY = {
   reading: 'Reading the shelf…',
   emptyShelf: 'Artifacts on your shelf appear here.',
   noMatches: (query: string) => `No artifact on the shelf matches “${query.trim()}”.`,
+  /** The row after the Shelf's matches that lists the Archive's; drawn with ` ›`. */
+  moreInArchive: (count: number) => `${count} more in the Archive`,
+  inArchive: 'In the Archive',
   notConnected: 'Connect Claude Code to your shelf to attach artifacts with @.',
   connectHow: 'Press ⇥ then ↩ to connect, or run:',
   connect: 'Connect…',
@@ -62,6 +82,7 @@ const COPY = {
   noText: 'This artifact’s file isn’t on this Mac.',
   keys: '↑ ↓ Choose · ↩ Insert · ⎋ Close',
   keysWithoutServer: '↑ ↓ Choose · ↩ Insert link · ⇥ ↩ Connect… · ⎋ Close',
+  keysInArchive: '↑ ↓ Choose · ↩ Insert link · ⎋ Back to the shelf',
   notInserted: (text: string) => `Claude Code didn’t take the mention; type ${text} yourself.`,
 }
 
@@ -77,6 +98,8 @@ let server: string | undefined
 let listed: { at: number; server: string; resources: Resource[] } | undefined
 let listing: Promise<Resource[] | undefined> | undefined
 let isConnecting = false
+/** Whether this Sediment ranks the Archive's matches apart, from the capability check. */
+let hasArchive = false
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -98,6 +121,7 @@ export const register: Register = on => {
       await show($, checked)
       return {}
     }
+    hasArchive = checked.value.archive
     const connected = await $.mcp.connect(SERVER)
     server = connected.isConnected ? connected.server : undefined
     await update($, view, (state): ShelfView => ({ ...state, connection: server === undefined ? 'notConnected' : 'connected' }))
@@ -119,6 +143,16 @@ export const register: Register = on => {
   on('ui.key', { component: 'Pane', requestId: PANE, key: 'down' }, ($, e, next) => move($, e, next, 1))
   on('ui.key', { component: 'Pane', requestId: PANE, key: 'up' }, ($, e, next) => move($, e, next, -1))
 
+  // ⎋ in the Archive's matches comes back to the Shelf's, the query kept;
+  // in the Shelf's it goes on, and closes the pane (`closeOnEscape`).
+  on('ui.key', { component: 'Pane', requestId: PANE, key: 'escape' }, async ($, e, next) => {
+    const back = afterEscape(await read($, view))
+    if (back === undefined) return next(e)
+    await update($, view, state => afterEscape(state) ?? state)
+    scheduleExcerpt($)
+    return {}
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Input, Button } = $.ui.resolve(e)
     const state = await read($, view)
@@ -133,11 +167,17 @@ export const register: Register = on => {
     const excerptRows = Math.ceil((EXCERPT_CHARACTERS + 1) / (excerptWidth * 0.85))
     // The field and its blank line, the keys and their margin, the excerpt and
     // its margin; the lines about the server, up to 4 more.
+    // In the Archive, its heading takes one more.
     const aboutServer = { connected: 0, notConnected: 4, added: 2, notAdded: 3 }[state.connection]
-    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 5 - excerptRows - aboutServer)
+    const heading = state.inArchive ? 1 : 0
+    const room = Math.max(3, (e.props.scroll?.bodyRows ?? 24) - 5 - excerptRows - aboutServer - heading)
     const first = firstShown(state, room)
-    const shown = state.rows.slice(first, first + room)
-    const selected = state.rows[state.selected]
+    const artifacts = artifactsOf(state)
+    const shown = artifacts.slice(first, first + room)
+    // The Archive's row follows the Shelf's matches, when it is in the window.
+    const archiveRowShown = offersArchive(state) && first + room > state.rows.length
+    const selected = selectedRow(state)
+    const count = selectable(state)
     // A Button doesn't truncate its Texts, so a row's facts are cut to fit
     // here: one that wrapped would start under the marker, not the title.
     const lineWidth = (e.props.bodyColumns ?? 80) - ROW_INDENT
@@ -180,9 +220,10 @@ export const register: Register = on => {
         {state.phase === 'reading' && <Text dimColor>{COPY.reading}</Text>}
         {state.phase === 'notRunning' && <Text>{COPY.notRunning}</Text>}
         {state.phase === 'failed' && <Text>{state.message ?? ''}</Text>}
-        {state.phase === 'ready' && state.rows.length === 0 && (
+        {state.phase === 'ready' && !state.inArchive && state.rows.length === 0 && (
           <Text dimColor>{state.query.trim() === '' ? COPY.emptyShelf : COPY.noMatches(state.query)}</Text>
         )}
+        {state.phase === 'ready' && state.inArchive && <Text dimColor>{COPY.inArchive}</Text>}
         {state.phase === 'ready' &&
           shown.map(row => (
             <Button key={`row-${row.id}`} plain onPress={() => void pick($, row.id)}>
@@ -193,7 +234,15 @@ export const register: Register = on => {
               {facts(row) !== '' && <Text dimColor> {facts(row)}</Text>}
             </Button>
           ))}
-        {state.phase === 'ready' && state.rows.length > 0 && (isTerminal || hasExcerpt) && (
+        {state.phase === 'ready' && archiveRowShown && (
+          <Button key="archive" plain onPress={() => void openArchive($)}>
+            <Text bold={onArchiveRow(state)}>
+              {onArchiveRow(state) ? '› ' : '  '}
+              {COPY.moreInArchive(state.archived.length)} ›
+            </Text>
+          </Button>
+        )}
+        {state.phase === 'ready' && count > 0 && (isTerminal || hasExcerpt) && (
           <Box
             key="excerpt"
             flexDirection="column"
@@ -205,9 +254,15 @@ export const register: Register = on => {
             {hasExcerpt && <Text dimColor>{state.excerpt?.text ?? ''}</Text>}
           </Box>
         )}
-        {state.phase === 'ready' && state.rows.length > 0 && (
+        {state.phase === 'ready' && count > 0 && (
           <Box marginTop={1}>
-            <Text dimColor>{state.connection === 'notConnected' ? COPY.keysWithoutServer : COPY.keys}</Text>
+            <Text dimColor>
+              {state.inArchive
+                ? COPY.keysInArchive
+                : state.connection === 'notConnected'
+                  ? COPY.keysWithoutServer
+                  : COPY.keys}
+            </Text>
           </Box>
         )}
       </Box>
@@ -223,7 +278,7 @@ async function move(
   step: number,
 ): Promise<UiKeyResult> {
   const current = await read($, view)
-  if (current.rows.length === 0) return next(e)
+  if (selectable(current) === 0) return next(e)
   await update($, view, state => stepped(state, step))
   scheduleExcerpt($)
   return {}
@@ -246,18 +301,36 @@ function onQuery($: EngineInterface, query: string) {
 }
 
 /**
- * Search…'s answer for `query`. A reply that comes back after a later
- * search started is dropped: the field has moved on.
+ * Search…'s answer for `query`, the Shelf's matches listed. A reply that
+ * comes back after a later search started is dropped: the field has moved on.
  */
 async function runSearch($: EngineInterface, query: string) {
   const sequence = ++searchSequence
   const now = await $.clock.now()
-  const hits = await search($, query, now)
+  const hits = await search($, query, now, { shelfFirst: hasArchive })
   if (sequence !== searchSequence || !isOpen) return
   if (!hits.ok) return show($, hits)
   retryTimer?.cancel()
   retryTimer = undefined
-  await update($, view, (state): ShelfView => ({ ...state, phase: 'ready', message: null, rows: hits.value, selected: 0, excerpt: null }))
+  const { shelf, archived } = hits.value
+  await update($, view, (state): ShelfView => ({
+    ...state,
+    phase: 'ready',
+    message: null,
+    rows: shelf,
+    archived,
+    inArchive: false,
+    selected: 0,
+    excerpt: null,
+  }))
+  scheduleExcerpt($)
+}
+
+/** ↩ on the Archive's row: the Archive's matches in the list's place. */
+async function openArchive($: EngineInterface) {
+  const state = await read($, view)
+  if (!offersArchive(state)) return
+  await update($, view, intoArchive)
   scheduleExcerpt($)
 }
 
@@ -265,7 +338,16 @@ async function runSearch($: EngineInterface, query: string) {
 async function show($: EngineInterface, failure: Failure) {
   const phase: ShelfPhase = failure.phase
   const message = failure.phase === 'failed' ? failure.message : null
-  await update($, view, (state): ShelfView => ({ ...state, phase, message, rows: [], selected: 0, excerpt: null }))
+  await update($, view, (state): ShelfView => ({
+    ...state,
+    phase,
+    message,
+    rows: [],
+    archived: [],
+    inArchive: false,
+    selected: 0,
+    excerpt: null,
+  }))
   if (phase === 'notRunning') {
     retryTimer ??= $.clock.every(RETRY_MS, () => {
       void read($, view).then(state => runSearch($, state.query))
@@ -283,13 +365,13 @@ function scheduleExcerpt($: EngineInterface) {
 
 async function readExcerpt($: EngineInterface) {
   const state = await read($, view)
-  const row = state.rows[state.selected]
+  const row = selectedRow(state)
   if (row === undefined || state.excerpt?.id === row.id) return
   const got = await excerpt($, row)
   if (got === undefined || !isOpen) return
   const text = excerptLine(got)
   await update($, view, current =>
-    current.rows[current.selected]?.id === row.id ? { ...current, excerpt: { id: row.id, text } } : current,
+    selectedRow(current)?.id === row.id ? { ...current, excerpt: { id: row.id, text } } : current,
   )
 }
 
@@ -336,13 +418,15 @@ async function resourceOf($: EngineInterface, name: string, row: ShelfView['rows
 /**
  * Inserts the row's mention at the prompt's cursor and closes the pane:
  * Claude Code's `@<server>:<uri>` for the resource that is the row's, else
- * the row's link and title.
+ * the row's link and title. An archived row is never a resource, so it isn't
+ * looked for. ↩ on the Archive's row lists the Archive's matches instead.
  */
 async function pick($: EngineInterface, id?: string) {
   const state = await read($, view)
-  const row = id === undefined ? state.rows[state.selected] : state.rows.find(one => one.id === id)
+  if (id === undefined && onArchiveRow(state)) return openArchive($)
+  const row = id === undefined ? selectedRow(state) : artifactsOf(state).find(one => one.id === id)
   if (row === undefined) return
-  const resource = server === undefined ? undefined : await resourceOf($, server, row)
+  const resource = server === undefined || state.inArchive ? undefined : await resourceOf($, server, row)
   const text = mention(row, resource)
   stop()
   await $.ui.close({ id: PANE })
