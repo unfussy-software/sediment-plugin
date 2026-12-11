@@ -849,6 +849,23 @@ test('the Archive row pressed lists the Archive’s matches, and a new query ret
   }
 })
 
+test('the Archive’s keys line offers ⎋ back to the shelf in the terminal, and ⎋ to close on the desktop, where ⎋ closes', async ($, on) => {
+  const { clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  const keysLine = { terminal: '↑ ↓ Choose · ↩ Insert link · ⎋ Back to the shelf', desktop: '↑ ↓ Choose · ↩ Insert link · ⎋ Close' }
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await type(ui, clock, 'review')
+    await ui.press({ key: 'archive' })
+    await clock.advance(150)
+    const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
+    expect(texts.at(-1)).toBe(keysLine[surface])
+    if (surface === 'desktop') expect(texts.some(text => text.includes('Back to the shelf'))).toBe(false)
+    await ui.unmount()
+    await openShelf($, clock)
+  }
+})
+
 test('an archived pick inserts its link and title, even where an @ resource has its title', async ($, on) => {
   const { seen, clock } = world(on, { version: 'archive' })
   await openShelf($, clock)

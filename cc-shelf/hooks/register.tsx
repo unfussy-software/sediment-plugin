@@ -83,6 +83,8 @@ const COPY = {
   keys: '↑ ↓ Choose · ↩ Insert · ⎋ Close',
   keysWithoutServer: '↑ ↓ Choose · ↩ Insert link · ⇥ ↩ Connect… · ⎋ Close',
   keysInArchive: '↑ ↓ Choose · ↩ Insert link · ⎋ Back to the shelf',
+  /** The desktop app raises no `ui.key`, so ⎋ there closes the pane, the Archive's list too. */
+  keysInArchiveDesktop: '↑ ↓ Choose · ↩ Insert link · ⎋ Close',
   notInserted: (text: string) => `Claude Code didn’t take the mention; type ${text} yourself.`,
 }
 
@@ -258,7 +260,9 @@ export const register: Register = on => {
           <Box marginTop={1}>
             <Text dimColor>
               {state.inArchive
-                ? COPY.keysInArchive
+                ? isTerminal
+                  ? COPY.keysInArchive
+                  : COPY.keysInArchiveDesktop
                 : state.connection === 'notConnected'
                   ? COPY.keysWithoutServer
                   : COPY.keys}
