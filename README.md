@@ -12,7 +12,7 @@ extension system.
 
 | Integration | App | What you get | Level |
 |---|---|---|---|
-| [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | Your agent files artifacts to the shelf and finds them. | 1 · Files |
+| [`sediment`](sediment) | Claude Desktop, ChatGPT | Your agent files artifacts to the shelf and finds them. | 1 · Files |
 | [`cc-shelf`](cc-shelf) | Claude Code | `/shelf`: a pane to search the shelf, preview a page, and mention it in your prompt. | 4 · Browses |
 | [`pi-shelf`](pi-shelf) | Pi | `/shelf`: pick a page, and its text goes into your prompt. | 3 · Picks |
 | [`template`](template) | Any | A working picker to start from. | 3 · Picks |
