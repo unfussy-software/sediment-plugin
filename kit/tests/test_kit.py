@@ -213,7 +213,13 @@ class CheckIntegration(unittest.TestCase):
 
     def test_asking_for_the_archive_fails(self):
         done = self.sample(GOOD + '\nrun("search", "--archived", "plan", "--json", "--no-launch")\n')
-        self.assertFailsWith(done, "show a person the Shelf only, never the Archive or the Trash")
+        self.assertFailsWith(done, "show the Shelf first, the Archive only when the person asks, never the Trash")
+
+    def test_searching_shelf_first_passes(self):
+        done = self.sample(GOOD.replace('"quarterly", "--json", "--no-launch"',
+                                        '"quarterly", "--shelf-first", "--json", "--no-launch"'))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("ok: every rule kept", done.stdout)
 
     def test_a_path_into_sediments_files_fails(self):
         done = self.sample(GOOD + '\nimport os\nos.path.exists(os.path.expanduser('
