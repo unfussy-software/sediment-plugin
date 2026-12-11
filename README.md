@@ -124,7 +124,7 @@ replies. The contract is additive: keys and commands are added, never removed
 or retyped.
 
 Sediment needn't be installed. [`kit/`](kit) stands in for it, replaying the
-sample replies, and checks the rules: Shelf only, `--no-launch`, contract
+sample replies, and checks the rules: Shelf first, `--no-launch`, contract
 commands only, and a clean message instead of a crash on failure.
 
 | Read | For |
