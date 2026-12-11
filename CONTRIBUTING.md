@@ -56,14 +56,13 @@ rule in these words.
 - **Pass --no-launch unless the person asked to open Sediment.** Without it,
   a command starts Sediment when it isn't running. A person who asked for a
   page didn't ask for an app to open.
-- **Show a person the Shelf only, never the Archive or the Trash.** `read`
-  leaves both out, and `search` leaves out the Trash. Rows from `search` and
-  `find` can carry `archived: true`: a picker drops them.
+- **Show the Shelf first, the Archive only when the person asks, never the Trash.** `search --shelf-first` puts the Archive's matches apart, in `archived_rows`. Offer them behind one row, never mixed in with the Shelf's. From Sediment 0.59.0, `read` opens an archived page. Without `--shelf-first`, rows can carry `archived: true`: a picker drops them.
 - **Reach the shelf only through the sediment command, never the shelf folder
   or Sediment's files.** They change between releases. The command doesn't.
 - **Call only the contract's commands: --version, search, find and read, with
   --json.** Other commands, and text without `--json`, can change. (`read`
   without `--json` prints text the contract describes, so that one is fine.)
+  `search` may also take `--shelf-first`, as above.
 - **Handle "Sediment's command isn't installed" with a plain line, never a
   crash.** Tell the person to install Sediment and link its command (Sediment's
   Settings ▸ Terminal).
