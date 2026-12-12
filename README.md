@@ -1,34 +1,43 @@
-# Sediment integrations
+# <img src="sediment/assets/icon.png" width="40" height="40" align="top" alt=""> Sediment Integrations
 
-Plugins and extensions that connect agent apps to
-[Sediment](https://unfussy.software/sediment), the Mac app that keeps your
-HTML artifacts on one shelf. Your agent files what it makes to the shelf; you
-pick a page from the shelf and hand it to the conversation.
+[Sediment](https://unfussy.software/sediment) is the Mac app that keeps your
+HTML artifacts on one shelf. These integrations bring that shelf into the
+agent apps you work in.
+
+In some apps an integration gives your agent the shelf, so it can file and
+find pages there. In others it gives you a picker: search the shelf and hand a
+page to your agent without leaving the conversation.
+
+**You may not need one.** An agent that can run commands on your Mac already
+reaches the shelf through the `sediment` command: it files what it makes and
+finds it again. See `sediment help`.
 
 Each folder is one integration, installed through its app's own plugin or
 extension system.
 
 ## Integrations
 
-| Integration | App | What you get | Level |
-|---|---|---|---|
-| [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | Your agent files artifacts to the shelf and finds them. | 1 · Files |
-| [`cc-shelf`](cc-shelf) | Claude Code | `/shelf`: a pane to search the shelf, preview a page, and mention it in your prompt. | 4 · Browses |
-| [`pi-shelf`](pi-shelf) | Pi | `/shelf`: pick a page, and its text goes into your prompt. | 3 · Picks |
-| [`template`](template) | Any | A working picker to start from. | 3 · Picks |
-
-Pickers are named `{app}-shelf`.
+Every integration has a level, which says what you get in your app.
 
 | Level | You get |
 |---|---|
-| 1 · Files | Your agent files pages to the shelf and finds them. |
-| 2 · Reads | Your agent reads the shelf when you ask. |
-| 3 · Picks | You choose a page, and it reaches the conversation. |
-| 4 · Browses | A live view beside the chat: search, preview, tags. |
+| 1&nbsp;·&nbsp;Files | Your agent files pages to the shelf and finds them. |
+| 2&nbsp;·&nbsp;Reads | Your agent reads the shelf when you ask. |
+| 3&nbsp;·&nbsp;Picks | You choose a page, and it reaches the conversation. |
+| 4&nbsp;·&nbsp;Browses | A live view beside the chat: search, preview, tags. |
 
-Terminal agents already file and find through the `sediment` command, with no
-integration; see `sediment help`. `sediment connect` lists the agent apps on
-your Mac and what each can do with the shelf.
+Each integration, and the level it reaches:
+
+| Integration | App | Level |
+|---|---|---|
+| [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | 1&nbsp;·&nbsp;Files |
+| [`pi-shelf`](pi-shelf) | Pi | 3&nbsp;·&nbsp;Picks |
+| [`cc-shelf`](cc-shelf) | Claude Code | 4&nbsp;·&nbsp;Browses |
+
+Pickers are named `{app}-shelf`.
+
+`sediment connect` lists the agent apps on your Mac and what each can do with
+the shelf.
 
 ## Requirements
 
@@ -43,6 +52,7 @@ your Mac and what each can do with the shelf.
 1. Open **Customize ▸ Plugins** and choose **Add marketplace**.
 2. Enter `unfussy-software/sediment-plugin`.
 3. Install **sediment**.
+4. Ask your agent to file a page to your shelf, or to find one.
 
 ### ChatGPT
 
@@ -50,6 +60,7 @@ your Mac and what each can do with the shelf.
 2. Enter `unfussy-software/sediment-plugin` as **Source**, leaving **Git ref**
    and **Sparse paths** empty.
 3. Under **Personal**, open **Sediment** and click **Install plugin**.
+4. Ask your agent to file a page to your shelf, or to find one.
 
 Works in conversations that run on your Mac, not on the web or on mobile.
 
@@ -139,13 +150,8 @@ each Sediment release, and the only ones in the marketplace files.
 **Community** integrations are maintained by their authors, checked by CI on
 every change, and marked unmaintained when they fall behind.
 
-Open pull requests against `dev`. `main` is what the apps install; it takes
-`dev` when a maintainer promotes it after a Sediment release. CI runs:
-
-```
-python3 scripts/check.py
-kit/check-integration --all
-```
+Open pull requests against `dev`; `main` is what the apps install.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the checks CI runs.
 
 ## Repository layout
 
