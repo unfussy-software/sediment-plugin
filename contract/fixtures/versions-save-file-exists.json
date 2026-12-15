@@ -1,0 +1,24 @@
+{
+  "argv" : [
+    "sediment",
+    "versions",
+    "sediment://a/7647gzhgvc95d97z0c4hx3wvjz",
+    "--save",
+    "b43a762",
+    "/Users/me/Documents/report-first-draft.html",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "versions.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "Give a path where nothing is yet, or move that one first.",
+      "message" : "There’s already a file at “/Users/me/Documents/report-first-draft.html”, and Sediment never replaces one.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

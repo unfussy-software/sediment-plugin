@@ -1,0 +1,42 @@
+{
+  "argv" : [
+    "sediment",
+    "export",
+    "sediment://a/1vdwejmz249r5smm9fhspgr6wk",
+    "/Users/me/Documents/notes.pdf",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "export.json",
+  "stderr" : null,
+  "stdout" : {
+    "item" : {
+      "archived" : false,
+      "content_hash" : "871a058ae3dd5d67e5ed836c6d14438b2cf4254c98d7695c5edf33febec67afa",
+      "created_at" : "2026-11-28T16:00:00Z",
+      "deleted_at" : null,
+      "description" : "#team",
+      "file_name" : "notes.html",
+      "id" : "3B6F1D2A-7C44-4E0B-9A51-2F8E6D0C1B93",
+      "link" : "sediment://a/1vdwejmz249r5smm9fhspgr6wk",
+      "modified_at" : "2026-11-28T16:00:00Z",
+      "path" : "/Users/me/Documents/Shelf/notes.html",
+      "size_bytes" : 99,
+      "starred" : true,
+      "tags" : [
+        "team"
+      ],
+      "title" : "Weekly notes"
+    },
+    "ok" : true,
+    "pdf" : {
+      "bytes" : 43,
+      "leaves_out" : [
+        "masks",
+        "content_filter"
+      ],
+      "path" : "/Users/me/Documents/notes.pdf"
+    },
+    "schema_version" : 1
+  }
+}

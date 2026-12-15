@@ -1,0 +1,24 @@
+{
+  "argv" : [
+    "sediment",
+    "versions",
+    "sediment://a/7647gzhgvc95d97z0c4hx3wvjz",
+    "--save",
+    "b43a762",
+    "/Users/me/Documents/v.txt",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "versions.json",
+  "stderr" : {
+    "error" : {
+      "code" : "unsupported_type",
+      "hint" : "Give a path ending in .html.",
+      "message" : "Sediment writes a .html file, and “/Users/me/Documents/v.txt” doesn’t end in .html.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

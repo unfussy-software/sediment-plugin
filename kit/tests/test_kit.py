@@ -38,10 +38,13 @@ def load_fake():
 scenario_of = load_fake().scenario_of
 
 
-def fake(argv, scenario="ok", log=None, contract=None):
+def fake(argv, scenario="ok", log=None, contract=None, destination_exists=False):
     env = dict(os.environ, SEDIMENT_KIT_SCENARIO=scenario)
     env.pop("SEDIMENT_KIT_LOG", None)
     env.pop("SEDIMENT_KIT_CONTRACT", None)
+    env.pop("SEDIMENT_KIT_DESTINATION_EXISTS", None)
+    if destination_exists:
+        env["SEDIMENT_KIT_DESTINATION_EXISTS"] = "1"
     if log:
         env["SEDIMENT_KIT_LOG"] = log
     if contract:
@@ -56,7 +59,8 @@ class FakeSediment(unittest.TestCase):
             with open(os.path.join(FIXTURES, entry), encoding="utf-8") as handle:
                 f = json.load(handle)
             with self.subTest(fixture=name):
-                done = fake(f["argv"][1:], scenario_of(name) or "ok")
+                done = fake(f["argv"][1:], scenario_of(name) or "ok",
+                            destination_exists=name.endswith("-file-exists"))
                 self.assertEqual(done.returncode, f["exit_code"])
                 self.assertEqual(json.loads(done.stdout) if done.stdout else None, f["stdout"])
                 self.assertEqual(json.loads(done.stderr) if done.stderr else None, f["stderr"])

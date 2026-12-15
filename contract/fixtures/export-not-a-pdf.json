@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "export",
+    "sediment://a/7647gzhgvc95d97z0c4hx3wvjz",
+    "/Users/me/Documents/report.txt",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "export.json",
+  "stderr" : {
+    "error" : {
+      "code" : "unsupported_type",
+      "hint" : "Give a path ending in .pdf.",
+      "message" : "Sediment writes a .pdf file, and “/Users/me/Documents/report.txt” doesn’t end in .pdf.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

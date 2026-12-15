@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "export",
+    "sediment://a/64y2md56rk9sttdj9xa7kv422f",
+    "/Users/me/Documents/report.pdf",
+    "--json"
+  ],
+  "exit_code" : 2,
+  "schema" : "export.json",
+  "stderr" : {
+    "error" : {
+      "code" : "internal_error",
+      "hint" : "Try again once your sync provider has downloaded it.",
+      "message" : "“Field notes” isn’t downloaded to this Mac yet, so Sediment can’t make a PDF of it.",
+      "retryable" : true
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "export",
+    "sediment://a/0tftdk8qb29w48r6wmwakdfwtg",
+    "/Users/me/Documents/report.pdf",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "export.json",
+  "stderr" : {
+    "error" : {
+      "code" : "item_not_found",
+      "hint" : "Restore it in Sediment (⌘⌫), then export it.",
+      "message" : "“Draft” is in the Trash, and `export` makes a PDF of the Shelf and the Archive alone.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

@@ -11,7 +11,20 @@ never change under you.
 
 - `schema/` holds a JSON Schema (draft 2020-12) for each reply.
 - `fixtures/` holds what each command prints, success and failure, on a
-  small example shelf. The Fixtures section below says how to read one.
+  small example shelf. [Fixtures](#fixtures) says how to read one.
+
+## Contents
+
+| Section | What it tells you |
+|---|---|
+| [The rules](#the-rules) | The three rules every integration keeps. |
+| [The capability check](#the-capability-check) | What this Sediment can do, asked once before anything else. |
+| [Not starting Sediment](#not-starting-sediment) | How to keep a command from opening Sediment. |
+| [The commands](#the-commands) | The five commands: what each takes and gives. |
+| [The artifact](#the-artifact) | The one shape every reply gives an artifact in, and its link. |
+| [Failures](#failures) | The error codes, the exit codes and the hints. |
+| [Fixtures](#fixtures) | How to read the recorded runs in `fixtures/`. |
+| [What&nbsp;will&nbsp;never&nbsp;change](#what-will-never-change) | The promise that the contract only adds. |
 
 ## The rules
 
@@ -20,23 +33,25 @@ never change under you.
    releases; the command doesn’t.
 2. **Pass `--no-launch` unless the person asked to open Sediment.** Without
    it, a command starts Sediment when it isn’t running. With it, the command
-   says Sediment isn’t running, and you can tell the person. See Not starting
-   Sediment.
-3. **Show a person the Shelf only.** `read` already leaves out the Archive
-   and the Trash, and `search` and `find` leave out the Trash. `search` and
-   `find` list archived artifacts, with `archived: true`: leave those out of
-   anything a person picks from.
+   says Sediment isn’t running, and you can tell the person. See
+   [Not starting Sediment](#not-starting-sediment).
+3. **Show a person the Shelf first; the Archive when they ask.**
+   `search --shelf-first` gives the Shelf’s matches and the Archive’s apart:
+   show the Shelf’s, and offer the Archive’s. `read` reads either. Nothing
+   here lists the Trash. Without `--shelf-first`, `search` and `find` list
+   archived artifacts among the rest, with `archived: true`: keep those for
+   when the person asks for the Archive.
 
-## First, the capability check
+## The capability check
 
 Run this once, before anything else:
 
-```
+```sh
 sediment --version --json
 ```
 
 ```json
-{"build":"530","contract":1,"features":["find","search","read"],"version":"0.53.0"}
+{"build":"530","contract":1,"features":["find","search","read","export","versions","search_shelf_first","read_archived"],"version":"0.53.0"}
 ```
 
 | Key | Type | Means |
@@ -44,22 +59,23 @@ sediment --version --json
 | `version` | string or null | Sediment’s version. null if the command isn’t inside Sediment. |
 | `build` | string or null | Sediment’s build number. null in the same case. |
 | `contract` | integer | This contract’s version. It’s 1, and it stays 1: the contract only adds. |
-| `features` | array of strings | The commands of this contract that this command has. |
+| `features` | array of strings | The commands of this contract that this command has, then what they’ve learnt since: `search_shelf_first` and `read_archived`. |
 
 It works with Sediment quit, because the command answers it alone: it never
 starts Sediment and never reaches it. It takes `--no-launch`, which changes
 nothing here. **This is how you tell “update Sediment” from a failure**:
 
-- The command isn’t found: Sediment isn’t installed, or its command isn’t
-  linked. Sediment’s Settings ▸ Terminal ▸ Command Line Tool links it.
-- The command doesn’t print JSON, or `features` lacks the command you need:
-  ask the person to update Sediment.
-- Anything else that goes wrong later is that command’s own failure, with a
-  code (see Failures).
+| What happens | What it means |
+|---|---|
+| The command isn’t found | Sediment isn’t installed, or its command isn’t linked. Sediment’s Settings ▸ Terminal ▸ Command Line Tool links it. |
+| The command doesn’t print JSON, or `features` lacks the command you need | Ask the person to update Sediment. |
+| Anything else that goes wrong later | That command’s own failure, with a code (see [Failures](#failures)). |
 
-Check `features` for the command you need, not `contract` for a number.
+Check `features` for the command you need, not `contract` for a number, and
+for what you need it to do: `search_shelf_first` before `search
+--shelf-first`, `read_archived` before reading an archived artifact.
 
-### `features` describes the command, not the running app
+### When the command and the app differ
 
 The command answers the check from its own build, so `features` says what
 the command can ask for. The app that answers is a separate process. The two
@@ -83,7 +99,7 @@ gave you, refuse with `invalid_argument` for no other reason.
 before 0.57.0 ignores `--json` there and prints one line of text on stdout,
 exiting 0:
 
-```
+```text
 sediment 0.56.0 (560)
 ```
 
@@ -95,16 +111,18 @@ are “not JSON”: ask the person to update Sediment.
 | `find` | 0.57.0 | 0.11.0; `find --text` since 0.40.0 |
 | `search` | 0.57.0 | 0.57.0 |
 | `read` | 0.57.0 | 0.57.0 |
+| `export` | 0.59.0 | 0.59.0 |
+| `versions` | 0.59.0 | 0.59.0 |
+| `search_shelf_first` | 0.59.0 | 0.59.0 |
+| `read_archived` | 0.59.0 | 0.59.0; before it, `read` refused an archived artifact |
 
 0.57.0 is the release that added `--version --json`, so every Sediment that
-answers the check in JSON has all three today. Check `features` anyway: a
-later command joins it, and a Sediment from before that command answers the
-check without it, in the shape of fixture `version` with that name missing.
-
-No fixture records either of these older answers. The fixtures are recorded
-from this Sediment’s own code, and hold each stream as JSON (see Fixtures):
-the older line isn’t JSON, and no Sediment has printed a `features` lacking
-one of its three, so a fixture of either would be invented, not recorded.
+answers the check in JSON has the first three. Check `features` anyway: a
+later feature joins it, as `export` and `versions` did, and a Sediment from
+before that feature answers the check without it, in the shape of fixture
+`version` with that name missing. A Sediment without `search_shelf_first`
+refuses `--shelf-first` as an unknown option; one without `read_archived`
+refuses an archived artifact with `item_not_found`.
 
 ## Not starting Sediment
 
@@ -121,7 +139,8 @@ environment variable reaches every `sediment` that environment runs.
 
 With either, a command with nothing answering fails with `app_unavailable`,
 retryable, exit 2: fixtures `find-sediment-not-running`,
-`search-sediment-not-running` and `read-sediment-not-running`.
+`search-sediment-not-running`, `read-sediment-not-running`,
+`export-sediment-not-running` and `versions-sediment-not-running`.
 
 ## The commands
 
@@ -130,7 +149,21 @@ object. Without `--json` it prints text for a person, which can change; parse
 only `--json`. `--json` and `--no-launch` are read wherever they stand on the
 line; the fixtures put `--no-launch` after the command and `--json` last.
 
-### `sediment find --json [--no-launch] <query>`
+| Command | Gives | Looks in |
+|---|---|---|
+| [`find`](#sediment-find) | Every artifact a query names, newest first, up to 50 | Shelf&nbsp;and&nbsp;Archive |
+| [<code>find&nbsp;--text</code>](#sediment-find---text) | Every artifact whose name, description or text holds the words, newest first, up to 50 | Shelf&nbsp;and&nbsp;Archive |
+| [`search`](#sediment-search) | What Search… (⌘K) shows for the words, best first, at most 20 | Shelf&nbsp;and&nbsp;Archive |
+| [<code>search&nbsp;--shelf&#8209;first</code>](#sediment-search---shelf-first) | The Shelf’s matches and the Archive’s apart, best first, at most 20 each | Shelf,&nbsp;then&nbsp;Archive |
+| [`read`](#sediment-read) | One artifact and its text | Shelf&nbsp;and&nbsp;Archive |
+| [`export`](#sediment-export) | One artifact as a PDF, written to a file | Shelf&nbsp;and&nbsp;Archive |
+| [`versions`](#sediment-versions) | The versions kept of an artifact, newest first; `--save` writes one to a file | Shelf,&nbsp;Archive and&nbsp;Trash |
+
+### `sediment find`
+
+```text
+sediment find --json [--no-launch] <query>
+```
 
 Every artifact the query names, newest first. A query is a word in the title
 or file name, an artifact’s link or its id. No matches is a success with an
@@ -144,7 +177,11 @@ carries `archived: true`; leave it out of anything a person picks from
 {"items":[{ …an artifact… }],"ok":true,"schema_version":1}
 ```
 
-#### `sediment find --json [--no-launch] --text <words>`
+#### `sediment find --text`
+
+```text
+sediment find --json [--no-launch] --text <words>
+```
 
 `--text` matches every word of the query in an artifact’s file name, title,
 description or text, as Sediment’s own Search… (⌘K) matches them, and says
@@ -156,14 +193,18 @@ where each matched. Still newest first, never best first, and still at most
 | `applied_flags` | array of strings | The flags this Sediment read: `["text"]`. |
 | `text_tokens` | array of strings | The words it searched for. |
 
-Each item carries `matched_in` (see The artifact). For a picker that ranks as
+Each item carries `matched_in` (see [The artifact](#the-artifact)). For a picker that ranks as
 the person types, use `search`; `find --text` is for a list.
 
 Schema: `schema/find.json`. Fixtures: `find`, `find-no-matches`,
 `find-not-on-this-shelf`, `find-with-archived`, `find-text`,
 `find-sediment-not-running`.
 
-### `sediment search --json [--no-launch] [<words>]`
+### `sediment search`
+
+```text
+sediment search --json [--no-launch] [<words>]
+```
 
 What Sediment’s own Search… (⌘K) shows for the words: the best matches
 first, at most 20. Made to be called on every keystroke.
@@ -174,9 +215,11 @@ first, at most 20. Made to be called on every keystroke.
 - `trashed_matches` counts the matches in the Trash when nothing else
   matches. They’re never listed.
 - Archived artifacts are listed, with `archived: true`, as `find` lists
-  them; leave them out (rule 3). Fixture `search-recents` holds one.
-- A word starting `--` is refused as an unknown option, `invalid_argument`,
-  never searched for. Drop such words from what the person typed.
+  them; keep them for when the person asks (rule 3), or ask with
+  `--shelf-first`, below. Fixture `search-recents` holds one.
+- A word starting `--`, but for `--shelf-first`, is refused as an unknown
+  option, `invalid_argument`, never searched for. Drop such words from what
+  the person typed.
 
 Each row in `rows` has a `kind`: `artifact`, which carries an artifact’s keys,
 or `tag`, which carries `name`, `count` and `meaning`. **Skip a row whose
@@ -190,7 +233,42 @@ kind you don’t know**: more kinds may come.
 Schema: `schema/search.json`. Fixtures: `search`, `search-recents`,
 `search-tags`, `search-no-matches`, `search-sediment-not-running`.
 
-### `sediment read --json [--no-launch] <link, id or path>`
+#### `sediment search --shelf-first`
+
+```text
+sediment search --json [--no-launch] --shelf-first [<words>]
+```
+
+The Shelf first, and the Archive when the person asks: rule 3’s list. Needs
+`search_shelf_first` in `features`.
+
+- `rows` holds the Shelf’s matches alone, best first, at most 20.
+- `archived_rows` holds the Archive’s matches alone, best first, at most 20,
+  each an `artifact` row with `archived: true`. Each list is ranked by
+  Search…’s rule on its own, so an archived match never takes a Shelf
+  match’s place. Fixture `search-shelf-first`.
+- No words gives the Shelf’s 20 most recent, and words starting `#` the
+  tags, as without `--shelf-first`; `archived_rows` is then `[]`.
+- `trashed_matches` counts the Trash only when neither list matched.
+- `archived_rows` is on every reply to `--shelf-first`, `[]` included, and
+  on no other. A Sediment app older than the command answers without it,
+  and the command refuses that reply as the version mismatch, fixture
+  `search-shelf-first-older-sediment`: treat it as “update Sediment”.
+
+The two lists together aren’t what Search… shows: Search… ranks the Shelf
+and the Archive as one list.
+
+```json
+{"ok":true,"schema_version":1,
+ "search":{"archived_rows":[{"kind":"artifact", …an archived artifact… }],
+ "recents":false,"rows":[{"kind":"artifact", …an artifact… }],"trashed_matches":0}}
+```
+
+### `sediment read`
+
+```text
+sediment read --json [--no-launch] <link, id or path>
+```
 
 One artifact and its text, for handing a person’s pick to an agent. It takes
 a link, an id or the path of the artifact’s file; a relative path is read
@@ -209,9 +287,11 @@ is refused: use `search` or `find` to turn words into a link.
 | `truncated` | boolean | true when `content` stops short of the artifact’s end, at 128 KB of text. The whole file is at the artifact’s `path`. |
 | `unavailable` | string, only with null `content` | Why there’s no text: `not_downloaded`, the sync provider hasn’t downloaded the file yet, or `missing`, the file is gone. Read a value you don’t know as “no text on this Mac“. |
 
-It reads the Shelf only. An artifact in the Archive or the Trash is refused,
-saying where it is; one still settling is refused with `retryable: true`.
-Nothing is downloaded.
+It reads the Shelf and the Archive: an archived artifact’s `item` carries
+`archived: true`, fixture `read-archived`. A Sediment without `read_archived`
+in `features` refuses one with `item_not_found`. An artifact in the Trash is
+refused, saying so, fixture `read-trashed`; one still settling is refused
+with `retryable: true`. Nothing is downloaded.
 
 Without `--json` it prints the title, `Path:` and `Link:` lines, a blank line
 and the text: ready to paste into an agent’s message.
@@ -221,10 +301,118 @@ Schema: `schema/read.json`. Fixtures: `read`, `read-another-artifact`,
 `read-trashed`, `read-not-on-this-shelf`, `read-not-a-reference`,
 `read-sediment-not-running`, `read-older-sediment`.
 
+### `sediment export`
+
+```text
+sediment export --json [--no-launch] <link or id> <path>
+```
+
+One artifact as a PDF, written to a new file at `path`: the PDF Sediment’s
+Share as PDF… makes, the whole page as one long page at the width of
+Sediment’s default window, in light mode. Sediment draws it without opening
+a window. A relative path is read against your working directory, as
+`read` reads one.
+
+```json
+{"item":{ …an artifact… },"ok":true,"schema_version":1,
+ "pdf":{"bytes":48213,"leaves_out":[],"path":"/Users/me/Documents/report.pdf"}}
+```
+
+| Key in `pdf` | Type | Means |
+|---|---|---|
+| `path` | string | The PDF’s absolute path, where the command wrote it. |
+| `bytes` | integer | The PDF’s size. |
+| `leaves_out` | array of strings | What the PDF may leave out of the page, empty when nothing: `masks`, masked icons; `dynamic_viewport`, a last section sized to the window; `content_filter`, filter effects; `svg_stop_opacity`, the fades in drawings. Read a value you don’t know as something left out. The artifact’s file is the exact copy. |
+
+The reply never holds the PDF itself: read the file at `path`. A canvas that
+animates, or what the page shows only as you scroll, may come out blank.
+
+Everything about the path is checked before anything is drawn, and refused
+with nothing written:
+
+| The path | Code |
+|---|---|
+| Doesn’t end in `.pdf` | `unsupported_type` |
+| Names a file or folder already there: the command never replaces one | `invalid_argument` |
+| Is in a folder that doesn’t exist | `file_not_found` |
+| Is at or inside the shelf folder | `invalid_argument` |
+
+A PDF over 20 MB is refused (`file_too_large`).
+
+It exports the Shelf and the Archive. An artifact in the Trash is refused,
+saying so; one still settling, or whose file isn’t downloaded to this Mac
+yet, is refused with `retryable: true`, and nothing is downloaded.
+
+Schema: `schema/export.json`. Fixtures: `export`, `export-leaves-out`,
+`export-archived`, `export-trashed`, `export-not-downloaded`,
+`export-not-on-this-shelf`, `export-file-exists`, `export-not-a-pdf`,
+`export-in-shelf-folder`, `export-sediment-not-running`,
+`export-older-sediment`.
+
+### `sediment versions`
+
+```text
+sediment versions --json [--no-launch] <link or id> [--save <hash> <path>]
+```
+
+The versions Sediment kept of an artifact’s content, newest first: the ones
+its History lists. With `--save`, one of them written to a new file at
+`path`, a page you can read, or hand to `sediment update --content` to make
+it the artifact’s content again. A relative path is read against your
+working directory, as `read` reads one.
+
+```json
+{"item":{ …an artifact… },"ok":true,"schema_version":1,
+ "versions":[{"bytes":48213,"current":true,"downloaded":true,
+   "hash":"e718d10b…","kept_at":"2026-11-30T09:30:00Z"}, …]}
+```
+
+| Key in each of `versions` | Type | Means |
+|---|---|---|
+| `hash` | string | SHA-256 of the version’s text, lowercase hex: the artifact’s `content_hash` when it was kept. |
+| `kept_at` | string | When it was kept, ISO 8601 in UTC, to the second. |
+| `bytes` | integer | Its size. Absent when its file’s size couldn’t be read. |
+| `downloaded` | boolean | Whether its bytes are on this Mac. One that isn’t can’t be saved until your sync provider downloads it. |
+| `current` | boolean | Whether it’s the artifact’s content now. |
+
+An artifact with no kept versions answers `"versions":[]`. Every place is
+listed, the Archive and the Trash included.
+
+`--save` names the version by its `hash`, or by its first 7 characters or
+more. The reply is `version` in place of `versions`: the same keys, and
+`path`, where the command wrote the page. It never holds the page itself.
+
+```json
+{"item":{ …an artifact… },"ok":true,"schema_version":1,
+ "version":{"bytes":76,"current":false,"downloaded":true,"hash":"b43a7629…",
+   "kept_at":"2026-11-29T10:00:00Z","path":"/Users/me/Documents/report-first-draft.html"}}
+```
+
+The path is checked as `export`’s is, before anything is read, and refused
+with nothing written:
+
+| Refused when | Code |
+|---|---|
+| The path doesn’t end in `.html` | `unsupported_type` |
+| The path names a file or folder already there | `invalid_argument` |
+| The path is in a folder that doesn’t exist | `file_not_found` |
+| The path is at or inside the shelf folder | `invalid_argument` |
+| The hash is shorter than 7 characters, or not hex | `invalid_argument` |
+| The hash starts more than one version | `invalid_argument` |
+| The hash starts no version | `item_not_found` |
+
+A version not on this Mac is refused with `retryable: true`, and nothing is
+downloaded.
+
+Schema: `schema/versions.json`. Fixtures: `versions`, `versions-none-kept`,
+`versions-save`, `versions-save-unknown-hash`, `versions-save-file-exists`,
+`versions-save-not-html`, `versions-not-on-this-shelf`,
+`versions-sediment-not-running`, `versions-older-sediment`.
+
 ## The artifact
 
 Every reply that names an artifact gives it in one shape: `item` in
-`read`, each of `items` in `find`, each `artifact` row in `search`. Every key is
+`read`, `export` and `versions`, each of `items` in `find`, each `artifact` row in `search`. Every key is
 always there, null where it has no value, except `matched_in`.
 
 | Key | Type | Means |
@@ -273,13 +461,16 @@ are for a person, and their wording may change. Schema: `schema/error.json`.
 | Code | What you do |
 |---|---|
 | `app_unavailable` | Sediment isn’t running and you passed `--no-launch`, or it couldn’t be reached. Tell the person, or try again. |
-| `item_not_found` | The artifact isn’t there: not on this shelf, in the Archive or the Trash, or not yet settled (then `retryable`). |
-| `invalid_argument` | What you asked for isn’t something the command takes. Change the request. Or the command and the app are different versions: see the capability check. |
+| `item_not_found` | The artifact isn’t there: not on this shelf, in the Trash, or not yet settled (then `retryable`). From `read` on a Sediment without `read_archived`, in the Archive too. |
+| `invalid_argument` | What you asked for isn’t something the command takes. Change the request. Or the command and the app are different versions: see [the capability check](#when-the-command-and-the-app-differ). |
 | `internal_error` | Sediment couldn’t answer. Try again if `retryable`. |
+| `unsupported_type` | `export`’s path doesn’t end in `.pdf`, or `versions --save`’s in `.html`. Give one that does. |
+| `file_not_found` | `export`’s or `versions --save`’s path is in a folder that doesn’t exist. Create it, or give another. |
+| `file_too_large` | `export`’s PDF is over 20 MB, or `versions --save`’s version is over the 2 MB Sediment keeps one at. Nothing was written. |
+| `file_unreadable` | `export` or `versions --save` couldn’t write the file. Nothing was left behind. |
 
-The others, `file_not_found`, `file_unreadable`, `file_too_large`,
-`unsupported_type`, `content_changed` and `storage_full`, come from commands
-that write, which this contract doesn’t cover.
+The others, `content_changed` and `storage_full`, come from commands that
+change the shelf, which this contract doesn’t cover.
 
 ### Hints
 
@@ -321,10 +512,16 @@ Every fixture is recorded from this Sediment’s own code, never written by
 hand: each request goes through the app’s handler and each reply through the
 command’s printer, on the example shelf below. The not-running fixtures are
 the command’s own refusal with nothing answering, and `read-older-sediment`
-is the refusal it prints for a reply from an app of another version. Only the
+is the refusal it prints for a reply from an app of another version, as is
+`search-shelf-first-older-sediment`, for a split search answered by an app
+from before the split. Only the
 shelf folder’s path is replaced, with `/Users/me/Documents/Shelf`; the ids,
 links, dates, sizes and hashes are the example shelf’s. Fixture `version`’s
 `version` and `build` are examples too.
+
+No fixture records an older Sediment’s answer to the capability check. The
+older line isn’t JSON, and an older `features` is this one with names
+missing, so a fixture of either would be invented, not recorded.
 
 | Title | File | Where | Description |
 |---|---|---|---|
@@ -340,7 +537,8 @@ The `*-not-on-this-shelf` fixtures pass a link from another shelf.
 
 The contract is **additive, forever**:
 
-- New keys may appear in any reply, and new commands may join `features`.
+- New keys may appear in any reply, and new commands and capabilities may
+  join `features`.
   **Ignore keys you don’t know**, and don’t reject a reply for having one.
 - No key is ever removed, renamed or given another type. A key that’s always
   there stays always there; a key that may be null stays nullable.

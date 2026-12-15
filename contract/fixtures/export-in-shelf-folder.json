@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "export",
+    "sediment://a/7647gzhgvc95d97z0c4hx3wvjz",
+    "/Users/me/Documents/Shelf/report.pdf",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "export.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "Give a path outside the shelf folder; `sediment shelf` names it.",
+      "message" : "“/Users/me/Documents/Shelf/report.pdf” is in the shelf folder, where Sediment keeps artifacts alone.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

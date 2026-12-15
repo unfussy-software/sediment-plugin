@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "versions",
+  "description": "What `sediment versions --json <link>` prints on stdout: the artifact, and its kept versions, newest first; or, with `--save <hash> <path>`, the artifact and the one version the command wrote. Never a version's page. A failure is error.json on stderr. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["schema_version", "ok", "item"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "ok": { "type": "boolean", "const": true },
+    "item": { "$ref": "item.json" },
+    "versions": {
+      "type": "array",
+      "description": "Every version Sediment kept of the artifact's content, newest first; empty when it kept none.",
+      "items": { "$ref": "#/$defs/version" }
+    },
+    "version": {
+      "description": "The version a save wrote, and where.",
+      "allOf": [
+        { "$ref": "#/$defs/version" },
+        {
+          "type": "object",
+          "required": ["path"],
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The page's absolute path on this Mac, where the command wrote it: the path you gave, made absolute."
+            }
+          }
+        }
+      ]
+    }
+  },
+  "if": { "required": ["version"] },
+  "then": {},
+  "else": { "required": ["versions"] },
+  "$defs": {
+    "version": {
+      "type": "object",
+      "required": ["hash", "kept_at", "downloaded", "current"],
+      "properties": {
+        "hash": {
+          "type": "string",
+          "description": "The SHA-256 of the version's text, 64 lowercase hex characters: the artifact's content_hash when it was kept. Name the version to save by it, or by its first 7 characters or more."
+        },
+        "kept_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the version was kept, to the second."
+        },
+        "bytes": {
+          "type": "integer",
+          "description": "The version's size in bytes. Absent when its file's size couldn't be read."
+        },
+        "downloaded": {
+          "type": "boolean",
+          "description": "Whether the version's bytes are on this Mac. One that isn't is listed, and refused by a save until your sync provider downloads it."
+        },
+        "current": {
+          "type": "boolean",
+          "description": "Whether this is the artifact's content now: its hash is the item's content_hash."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

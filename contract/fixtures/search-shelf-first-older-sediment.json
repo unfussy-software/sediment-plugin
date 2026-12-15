@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "search",
+    "--shelf-first",
+    "html",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "search.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "Relink the command from Sediment’s Settings ▸ Terminal ▸ Command Line Tool, then try again.",
+      "message" : "The sediment command and the Sediment app are different versions.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}
