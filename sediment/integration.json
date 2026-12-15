@@ -2,7 +2,7 @@
   "$schema": "../integration.schema.json",
   "name": "sediment",
   "title": "Sediment for desktop agent apps",
-  "description": "Gives the agent in Claude Desktop (Cowork) and ChatGPT Sediment's tools, so it files and finds artifacts on your shelf.",
+  "description": "Gives the agent in Claude Desktop and ChatGPT Sediment's tools, so it files and finds artifacts on your shelf.",
   "tier": "first-party",
   "status": "maintained",
   "maintainer": { "name": "Unfussy Software", "github": "tmasjc" },
