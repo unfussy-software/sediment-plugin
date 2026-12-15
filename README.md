@@ -30,7 +30,7 @@ Each integration, and the level it reaches:
 
 | Integration | App | Level |
 |---|---|---|
-| [`sediment`](sediment) | Claude Desktop (Cowork), ChatGPT | 1&nbsp;·&nbsp;Files |
+| [`sediment`](sediment) | Claude Desktop, ChatGPT | 1&nbsp;·&nbsp;Files |
 | [`pi-shelf`](pi-shelf) | Pi | 3&nbsp;·&nbsp;Picks |
 | [`cc-shelf`](cc-shelf) | Claude Code | 4&nbsp;·&nbsp;Browses |
 
