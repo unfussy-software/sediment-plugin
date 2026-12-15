@@ -6,8 +6,10 @@ and an integration talks to it as it would to the real command. It needs
 nothing but Python 3's standard library, and no Sediment.
 
 It answers the contract's commands: `--version`, `search`, `find` and `read`,
-with `--json` and `--no-launch`. Anything else is refused the way an older
-Sediment refuses a command it doesn't know.
+with `--json` and `--no-launch`. A command a fixture records but this file
+has no rule for, such as `export`, answers the calls its fixtures record and
+no others. Anything else is refused the way an older Sediment refuses a
+command it doesn't know.
 
 Environment:
   SEDIMENT_KIT_SCENARIO  Which Sediment answers (default: ok):
@@ -24,6 +26,9 @@ Environment:
                            {"argv": [...], "scenario": "...", "exit_code": n,
                             "fixture": "name or null"}
   SEDIMENT_KIT_CONTRACT  The contract folder (default: ../contract beside the kit).
+  SEDIMENT_KIT_DESTINATION_EXISTS
+                         Set: a call whose file is already there answers from
+                         its "-file-exists" fixture, as export-file-exists.
 """
 import json
 import os
@@ -42,6 +47,20 @@ SCENARIO_SUFFIXES = {
     "-sediment-not-running": "not-running",
     "-older-sediment": "different-versions",
 }
+
+
+# The commands this file has rules for. Any other a fixture records answers
+# from its fixtures alone, so a command a release adds needs no change here.
+RULED = ("search", "find", "read")
+
+# A fixture for a call refused because the file it would write is already there.
+EXISTS_SUFFIX = "-file-exists"
+
+
+def recorded_commands(fixtures):
+    """The commands the fixtures record calls to, --version aside."""
+    return tuple(sorted({f["argv"][1] for f in fixtures.values()
+                         if len(f["argv"]) > 1 and not f["argv"][1].startswith("--")}))
 
 
 def scenario_of(name):
@@ -135,7 +154,7 @@ def answer(argv, scenario, fixtures):
             reply = Reply(0, out, None, None)
         return reply
 
-    if command not in ("search", "find", "read"):
+    if command not in RULED + recorded_commands(fixtures):
         # What the real command does with a command it doesn't know.
         reply = from_fixture("read-older-sediment", fixtures)
         reply.fixture = None
@@ -152,16 +171,31 @@ def answer(argv, scenario, fixtures):
         reply = from_fixture("read-sediment-not-running", fixtures)
         return Reply(reply.exit_code, None, reply.stderr, None)
 
-    if command == "read" and scenario in ("older", "different-versions"):
-        return from_fixture("read-older-sediment", fixtures)
+    if scenario in ("older", "different-versions"):
+        # A call an older Sediment's fixture records gets that fixture's
+        # refusal, as `search --shelf-first` does.
+        for name, f in fixtures.items():
+            if scenario_of(name) == "different-versions" and shape(f["argv"][1:]) == (words, flags):
+                return from_fixture(name, fixtures)
+        if command == "read":
+            return from_fixture("read-older-sediment", fixtures)
 
     # An exact match against the ok shelf's fixtures answers first.
+    # A fixture can record a call twice: plain, and refused because the file
+    # it would write is already there (export-file-exists beside export).
+    # SEDIMENT_KIT_DESTINATION_EXISTS picks the second.
     if scenario != "empty":
+        exists = bool(os.environ.get("SEDIMENT_KIT_DESTINATION_EXISTS"))
         for name, f in fixtures.items():
-            if scenario_of(name) or name == "version":
+            if scenario_of(name) or name == "version" or name.endswith(EXISTS_SUFFIX) != exists:
                 continue
             if shape(f["argv"][1:]) == (words, flags):
                 return from_fixture(name, fixtures)
+
+    if command not in RULED:
+        # A command the fixtures alone teach the fake answers only what they record.
+        return error("invalid_argument", f"The kit has no fixture for this `{command}` call.",
+                     "Call it as a fixture in contract/fixtures/ records it.")
 
     artifacts = [] if scenario == "empty" else known_artifacts(fixtures)
 
