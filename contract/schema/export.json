@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "export",
+  "description": "What `sediment export --json <link> <path>` prints on stdout: the artifact, and the PDF the command wrote. Never the PDF's bytes. A failure is error.json on stderr. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["schema_version", "ok", "item", "pdf"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "ok": { "type": "boolean", "const": true },
+    "item": { "$ref": "item.json" },
+    "pdf": {
+      "type": "object",
+      "required": ["path", "bytes", "leaves_out"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The PDF's absolute path on this Mac, where the command wrote it: the path you gave, made absolute."
+        },
+        "bytes": {
+          "type": "integer",
+          "description": "The PDF's size in bytes."
+        },
+        "leaves_out": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "What the PDF may leave out of the page, empty when nothing: masks, masked icons; dynamic_viewport, a last section sized to the window; content_filter, filter effects; svg_stop_opacity, the fades in drawings. Read a value you don't know as something left out."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

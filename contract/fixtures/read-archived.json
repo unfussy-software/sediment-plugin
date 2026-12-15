@@ -5,17 +5,33 @@
     "sediment://a/4d5hf723st9ebbfs31n71z5m45",
     "--json"
   ],
-  "exit_code" : 1,
+  "exit_code" : 0,
   "schema" : "read.json",
-  "stderr" : {
-    "error" : {
-      "code" : "item_not_found",
-      "hint" : "Restore it in Sediment (⇧⌘A), then read it.",
-      "message" : "“Old plan” is in the Archive, and `read` reads the Shelf alone.",
-      "retryable" : false
+  "stderr" : null,
+  "stdout" : {
+    "item" : {
+      "archived" : true,
+      "content_hash" : "b7d905fe67bebcbbbb84d56d49e7684eaad4049c51d2d3d5b695dacb3febcdfa",
+      "created_at" : "2026-10-02T11:00:00Z",
+      "deleted_at" : null,
+      "description" : null,
+      "file_name" : "plan.html",
+      "id" : "8D2C5E71-0F3A-4B96-B7E4-61A9C3F2D085",
+      "link" : "sediment://a/4d5hf723st9ebbfs31n71z5m45",
+      "modified_at" : "2026-10-02T11:00:00Z",
+      "path" : "/Users/me/Documents/Shelf/plan.html",
+      "size_bytes" : 50,
+      "starred" : false,
+      "tags" : [
+
+      ],
+      "title" : "Old plan"
     },
-    "ok" : false,
-    "schema_version" : 1
-  },
-  "stdout" : null
+    "ok" : true,
+    "schema_version" : 1,
+    "text" : {
+      "content" : "Last year's plan.",
+      "truncated" : false
+    }
+  }
 }

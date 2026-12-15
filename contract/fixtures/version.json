@@ -13,7 +13,11 @@
     "features" : [
       "find",
       "search",
-      "read"
+      "read",
+      "export",
+      "versions",
+      "search_shelf_first",
+      "read_archived"
     ],
     "version" : "0.53.0"
   }

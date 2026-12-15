@@ -1,0 +1,24 @@
+{
+  "argv" : [
+    "sediment",
+    "versions",
+    "sediment://a/7647gzhgvc95d97z0c4hx3wvjz",
+    "--save",
+    "0000000",
+    "/Users/me/Documents/report-first-draft.html",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "versions.json",
+  "stderr" : {
+    "error" : {
+      "code" : "item_not_found",
+      "hint" : "`sediment versions sediment://a/7647gzhgvc95d97z0c4hx3wvjz` lists each version’s hash.",
+      "message" : "“Quarterly report” has no kept version whose hash starts “0000000”.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}
