@@ -33,7 +33,7 @@ TIMEOUT = 60
 
 # The rules, in the words CONTRIBUTING.md uses. A failure names one.
 NO_LAUNCH = "pass --no-launch unless the person asked to open Sediment"
-SHELF_ONLY = "show a person the Shelf only, never the Archive or the Trash"
+SHELF_FIRST = "show the Shelf first, the Archive only when the person asks, never the Trash"
 THROUGH_COMMAND = "reach the shelf only through the sediment command, never the shelf folder or Sediment's files"
 CONTRACT_ONLY = "call only the contract's commands: --version, search, find and read, with --json"
 NOT_INSTALLED = "handle “Sediment's command isn't installed” with a plain line, never a crash"
@@ -62,7 +62,7 @@ def check_call(argv, opens_sediment):
     words = [a for a in args if not a.startswith("--")]
     broken = []
     if any("archive" in f.lower() or "trash" in f.lower() for f in flags):
-        broken.append((SHELF_ONLY, "a flag asks for the Archive or the Trash"))
+        broken.append((SHELF_FIRST, "a flag asks for the Archive or the Trash"))
     if any(SEDIMENTS_FILES.search(a) for a in args):
         broken.append((THROUGH_COMMAND, "a path into Sediment's own files"))
     if "--version" in flags:
@@ -70,7 +70,8 @@ def check_call(argv, opens_sediment):
             broken.append((CONTRACT_ONLY, "the capability check is `sediment --version --json`"))
         return broken  # It answers alone and never starts Sediment.
     command = words[0] if words else None
-    allowed = {"search": {"--json", "--no-launch"}, "find": {"--json", "--no-launch", "--text"},
+    # --shelf-first puts the Archive's matches apart, for a picker to offer on request.
+    allowed = {"search": {"--json", "--no-launch", "--shelf-first"}, "find": {"--json", "--no-launch", "--text"},
                "read": {"--json", "--no-launch"}}
     if command not in allowed:
         broken.append((CONTRACT_ONLY, f"`{command or '(no command)'}` isn't one of them"))

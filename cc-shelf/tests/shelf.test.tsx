@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 
 import { excerptOf, resourceFor } from '../hooks/shelf'
 import type { Resource } from '../hooks/shelf'
-import { EMPTY, firstShown, fitted, stepped } from '../hooks/view'
+import { afterEscape, EMPTY, firstShown, fitted, intoArchive, onArchiveRow, selectedRow, stepped } from '../hooks/view'
 import type { ShelfRow } from '../types'
 
 // A fake `sediment` and a fake Claude Code beneath the mod; no real Sediment
@@ -25,8 +25,14 @@ const ARTIFACTS = {
   H8: { title: 'Old pricing', modified: '2026-11-15T12:00:00Z', tags: ['pricing'], uri: 'old-pricing' },
   F6: { title: 'Plan', modified: '2026-11-01T12:00:00Z', tags: [], uri: 'plan' },
   G7: { title: 'Plan', modified: '2026-11-01T12:00:00Z', tags: [], uri: 'plan-2' },
+  // In the Archive too. The `@` menu lists the Shelf alone, so none is a
+  // resource; K1 has A1's title, which is.
+  K1: { title: 'Pricing review', modified: '2025-06-30T12:00:00Z', tags: [], uri: undefined },
+  L2: { title: 'Notes from review', modified: '2025-05-01T12:00:00Z', tags: [], uri: undefined },
+  M3: { title: 'Review checklist', modified: '2025-04-01T12:00:00Z', tags: ['team'], uri: undefined },
 } as const
 type Id = keyof typeof ARTIFACTS
+const ARCHIVED: Id[] = ['H8', 'K1', 'L2', 'M3']
 
 const ANSWERS: Record<string, Id[]> = {
   '': ['A1', 'C3', 'B2', 'E5'],
@@ -34,6 +40,10 @@ const ANSWERS: Record<string, Id[]> = {
   notes: ['C3', 'B2'],
   draft: ['E5'],
   plan: ['F6', 'G7'],
+  // Two on the Shelf, three in the Archive, ranked together as an older Sediment does.
+  review: ['A1', 'K1', 'C3', 'L2', 'M3'],
+  // Nothing on the Shelf, one in the Archive.
+  checklist: ['M3'],
 }
 
 const PANE = {
@@ -54,8 +64,11 @@ const SURFACES = ['terminal', 'desktop'] as const
 const NOW = Date.parse('2026-12-03T09:00:00Z')
 
 type Sediment = 'running' | 'quit' | 'missing'
-/** What `sediment --version --json` says: this contract, one without `read`, or no JSON at all. */
-type Version = 'current' | 'withoutRead' | 'plain'
+/**
+ * What `sediment --version --json` says: this contract, one that also reaches
+ * the Archive on request (SED-403), one without `read`, or no JSON at all.
+ */
+type Version = 'current' | 'archive' | 'withoutRead' | 'plain'
 
 const link = (id: Id) => `sediment://a/${id.toLowerCase()}`
 
@@ -70,14 +83,21 @@ function item(id: Id) {
     description: artifact.tags.map(tag => `#${tag}`).join(' ') || null,
     tags: artifact.tags,
     starred: false,
-    archived: id === 'H8',
+    archived: ARCHIVED.includes(id),
     modified_at: artifact.modified,
   }
 }
 
-function searchReply(words: string[]) {
+/**
+ * `search`'s reply. With `--shelf-first` (SED-403) the Shelf's matches and the
+ * Archive's are ranked apart, the Archive's under `archived_rows`, which an
+ * empty or tag query leaves empty; without it, as the contract says today.
+ */
+function searchReply(words: string[], shelfFirst = false) {
   const ids = ANSWERS[words.join(' ')] ?? []
-  const rows: object[] = ids.map(id => ({ kind: 'artifact', ...item(id), matched_in: 'name' }))
+  const row = (id: Id) => ({ kind: 'artifact', ...item(id), matched_in: 'name' })
+  const rows: object[] = (shelfFirst ? ids.filter(id => !ARCHIVED.includes(id)) : ids).map(row)
+  const archived = shelfFirst ? { archived_rows: words.length === 0 ? [] : ids.filter(id => ARCHIVED.includes(id)).map(row) } : {}
   if (words.length === 0) {
     // A row still settling has no link yet, and a kind this pane doesn't know is skipped.
     rows.push({ kind: 'artifact', ...item('A1'), id: 'S9', title: 'Settling', link: null })
@@ -85,9 +105,10 @@ function searchReply(words: string[]) {
   }
   // A tag query answers tag rows, which the pane can't pick.
   if (words[0]?.startsWith('#')) {
-    return { ok: true, schema_version: 1, search: { recents: false, rows: [{ kind: 'tag', name: 'q3', count: 1, meaning: null }], trashed_matches: 0 } }
+    const tags = [{ kind: 'tag', name: 'q3', count: 1, meaning: null }]
+    return { ok: true, schema_version: 1, search: { recents: false, rows: tags, ...(shelfFirst ? { archived_rows: [] } : {}), trashed_matches: 0 } }
   }
-  return { ok: true, schema_version: 1, search: { recents: words.length === 0, rows, trashed_matches: 0 } }
+  return { ok: true, schema_version: 1, search: { recents: words.length === 0, rows, ...archived, trashed_matches: 0 } }
 }
 
 /** A page's text as `read` gives it: its `<title>`, then its `<h1>`, then the words. */
@@ -157,6 +178,7 @@ function world(on: On, given: World = {}) {
     seen.closed += 1
     return { value: undefined }
   })
+
   on('mcp.connect', () =>
     options.connected
       ? { value: { isConnected: true, server: 'shelf' } }
@@ -180,7 +202,11 @@ function world(on: On, given: World = {}) {
     if (options.sediment === 'missing') throw new Error('spawn sediment ENOENT')
     if (command === '--version') {
       if (options.version === 'plain') return ok('sediment 0.52.0\n')
-      const features = options.version === 'current' ? ['find', 'search', 'read'] : ['find', 'search']
+      const features = {
+        current: ['find', 'search', 'read'],
+        archive: ['find', 'search', 'read', 'search_shelf_first', 'read_archived'],
+        withoutRead: ['find', 'search'],
+      }[options.version]
       return ok({ build: '530', contract: 1, features, version: '0.53.0' })
     }
     if (options.sediment === 'quit') {
@@ -191,10 +217,10 @@ function world(on: On, given: World = {}) {
       })
       return { value: { exitCode: 2, stdout: '', stderr, isStdoutTruncated: false, isStderrTruncated: false } }
     }
-    const words = rest.filter(word => word !== '--json' && word !== '--no-launch')
+    const words = rest.filter(word => word !== '--json' && word !== '--no-launch' && word !== '--shelf-first')
     if (command === 'search') {
       seen.searches.push(words)
-      return ok(searchReply(words))
+      return ok(searchReply(words, rest.includes('--shelf-first')))
     }
     if (command === 'read') {
       seen.reads.push(words[0] ?? '')
@@ -716,5 +742,181 @@ test('a claude mcp add that fails gives the command to run by hand', async ($, o
   expect((await ui.find({ type: 'Text', text: /^claude mcp add/ }))?.text).toBe(
     'claude mcp add --scope user shelf -- sediment mcp --picker',
   )
+  await ui.unmount()
+})
+
+// MARK: - the Archive, on request
+
+/** The rows, the Archive's row among them. */
+async function listed(ui: Pick<Mounted, 'findAll'>) {
+  return (await ui.findAll({ type: 'Button' }))
+    .filter(button => button.key?.startsWith('row-') || button.key === 'archive')
+    .map(button => button.text ?? '')
+}
+
+const searchArgvs = (seen: { argvs: string[][] }) => seen.argvs.filter(argv => argv[1] === 'search')
+
+const REVIEW_ON_THE_SHELF = ['› Pricing review 30 Nov · #pricing #q3', '  Notes 25 Nov · #team']
+const REVIEW_IN_THE_ARCHIVE = ['› Pricing review 30 Jun 2025', '  Notes from review 1 May 2025', '  Review checklist 1 Apr 2025 · #team']
+
+test('an older Sediment is searched without --shelf-first, offers no Archive row and drops archived rows, as before', async ($, on) => {
+  const { seen, clock } = world(on)
+  await openShelf($, clock)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await type(ui, clock, 'review')
+    expect(searchArgvs(seen).at(-1)).toEqual(['sediment', 'search', 'review', '--json', '--no-launch'])
+    expect(await listed(ui)).toEqual(REVIEW_ON_THE_SHELF)
+    expect(await ui.find({ type: 'Button', key: 'archive' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /Archive|older|update/i })).toBeUndefined()
+    await ui.unmount()
+    await openShelf($, clock)
+  }
+  expect(searchArgvs(seen).some(argv => argv.includes('--shelf-first'))).toBe(false)
+})
+
+test('a Sediment that reaches the Archive lists the Shelf’s matches, then one row for the Archive’s', async ($, on) => {
+  const { seen, clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  expect(searchArgvs(seen)).toEqual([['sediment', 'search', '--shelf-first', '--json', '--no-launch']])
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await type(ui, clock, 'review')
+    expect(searchArgvs(seen).at(-1)).toEqual(['sediment', 'search', 'review', '--shelf-first', '--json', '--no-launch'])
+    expect(await listed(ui)).toEqual([...REVIEW_ON_THE_SHELF, '  3 more in the Archive ›'])
+    expect(await ui.find({ type: 'Button', key: 'row-K1' })).toBeUndefined()
+    await ui.unmount()
+    await openShelf($, clock)
+  }
+})
+
+test('↩ on the Archive row lists the Archive’s matches, each with its excerpt from read', async ($, on) => {
+  const { seen, clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  // Nothing on the Shelf matches, so the Archive's row is the one selected.
+  await type(ui, clock, 'checklist')
+  expect(await listed(ui)).toEqual(['› 1 more in the Archive ›'])
+  const searched = seen.searches.length
+  await ui.input({ key: 'query', text: 'checklist' })
+  expect(seen.filled).toEqual([])
+  expect(seen.searches.length).toBe(searched)
+  expect(await listed(ui)).toEqual(['› Review checklist 1 Apr 2025 · #team'])
+  expect(await ui.find({ type: 'Text', text: 'In the Archive' })).toBeDefined()
+  expect((await ui.findAll({ type: 'Text' })).at(-1)?.text).toBe('↑ ↓ Choose · ↩ Insert link · ⎋ Back to the shelf')
+  await clock.advance(150)
+  expect(seen.reads.at(-1)).toBe('sediment://a/m3')
+  expect((await ui.find({ type: 'Text', text: /page\./ }))?.text).toBe('The review checklist page.')
+  await ui.unmount()
+})
+
+test('↓ walks onto the Archive row, ↩ there lists the Archive’s three, and ⎋ returns to the Shelf’s with the query kept', () => {
+  // The kit can't press a key into a pane (`ui.key` is the terminal's), so
+  // what the hooks apply is read directly, as for ↑ ↓.
+  const one = (id: string): ShelfRow => ({ id, link: id, title: id, fileName: `${id}.html`, facts: '', described: id })
+  const view = { ...EMPTY, query: 'review', phase: 'ready' as const, rows: [one('a'), one('b')], archived: [one('x'), one('y'), one('z')] }
+  const onRow = stepped(stepped(stepped(view, 1), 1), 1)
+  expect(onRow.selected).toBe(2)
+  expect(onArchiveRow(onRow)).toBe(true)
+  expect(selectedRow(onRow)).toBeUndefined()
+  expect(onArchiveRow(stepped(view, 1))).toBe(false)
+  // ↩: the Archive's three, the first selected, and no Archive row after them.
+  const inArchive = intoArchive(onRow)
+  expect(selectedRow(inArchive)?.id).toBe('x')
+  expect(stepped(stepped(stepped(inArchive, 1), 1), 1).selected).toBe(2)
+  expect(onArchiveRow(stepped(stepped(inArchive, 1), 1))).toBe(false)
+  // ⎋: the Shelf's matches again, on the Archive's row, the query as it was.
+  expect(afterEscape(stepped(inArchive, 2))).toEqual({ ...onRow, excerpt: null })
+  // ⎋ in the Shelf's matches is the engine's: it closes the pane.
+  expect(afterEscape(onRow)).toBeUndefined()
+  // The Archive row scrolls into view as any row does.
+  expect(firstShown(onRow, 2)).toBe(1)
+})
+
+test('the Archive row pressed lists the Archive’s matches, and a new query returns to the Shelf’s', async ($, on) => {
+  const { clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await type(ui, clock, 'review')
+    await ui.press({ key: 'archive' })
+    expect(await listed(ui)).toEqual(REVIEW_IN_THE_ARCHIVE)
+    await type(ui, clock, 'notes')
+    expect(await listed(ui)).toEqual(['› Notes 25 Nov · #team', '  Notes 20 Nov'])
+    expect(await ui.find({ type: 'Text', text: 'In the Archive' })).toBeUndefined()
+    await ui.unmount()
+    await openShelf($, clock)
+  }
+})
+
+test('the Archive’s keys line offers ⎋ back to the shelf in the terminal, and ⎋ to close on the desktop, where ⎋ closes', async ($, on) => {
+  const { clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  const keysLine = { terminal: '↑ ↓ Choose · ↩ Insert link · ⎋ Back to the shelf', desktop: '↑ ↓ Choose · ↩ Insert link · ⎋ Close' }
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await type(ui, clock, 'review')
+    await ui.press({ key: 'archive' })
+    await clock.advance(150)
+    const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
+    expect(texts.at(-1)).toBe(keysLine[surface])
+    if (surface === 'desktop') expect(texts.some(text => text.includes('Back to the shelf'))).toBe(false)
+    await ui.unmount()
+    await openShelf($, clock)
+  }
+})
+
+test('an archived pick inserts its link and title, even where an @ resource has its title', async ($, on) => {
+  const { seen, clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  // ↩ on the first archived row.
+  const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await type(terminal, clock, 'review')
+  await terminal.press({ key: 'archive' })
+  await terminal.input({ key: 'query', text: 'review' })
+  await terminal.unmount()
+  // A press on it.
+  await openShelf($, clock)
+  const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await type(desktop, clock, 'review')
+  await desktop.press({ key: 'archive' })
+  await desktop.press({ key: 'row-K1' })
+  await desktop.unmount()
+  // The Shelf's "Pricing review" is the listed resource of that title.
+  await openShelf($, clock)
+  const shelf = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await type(shelf, clock, 'review')
+  await shelf.press({ key: 'row-A1' })
+  expect(seen.filled).toEqual(['sediment://a/k1 “Pricing review” ', 'sediment://a/k1 “Pricing review” ', '@shelf:pricing-review '])
+  // The archived picks looked for no resource: only each open read the list.
+  expect(seen.listings.length).toBe(1)
+})
+
+test('an empty field offers no Archive row', async ($, on) => {
+  const { clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await listed(ui)).length).toBe(4)
+    expect(await ui.find({ type: 'Button', key: 'archive' })).toBeUndefined()
+    await type(ui, clock, 'review')
+    expect(await ui.find({ type: 'Button', key: 'archive' })).toBeDefined()
+    await type(ui, clock, '')
+    expect(await ui.find({ type: 'Button', key: 'archive' })).toBeUndefined()
+    await ui.unmount()
+    await openShelf($, clock)
+  }
+})
+
+test('when nothing on the Shelf matches, the usual line shows with the Archive row under it', async ($, on) => {
+  const { clock } = world(on, { version: 'archive' })
+  await openShelf($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await type(ui, clock, 'checklist')
+  expect((await ui.find({ type: 'Text', text: /No artifact/ }))?.text).toBe('No artifact on the shelf matches “checklist”.')
+  expect(await listed(ui)).toEqual(['› 1 more in the Archive ›'])
+  await ui.input({ key: 'query', text: 'checklist' })
+  expect(await listed(ui)).toEqual(['› Review checklist 1 Apr 2025 · #team'])
+  expect(await ui.find({ type: 'Text', text: /No artifact/ })).toBeUndefined()
   await ui.unmount()
 })

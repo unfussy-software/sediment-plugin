@@ -7,6 +7,11 @@
 // gives the selected row's text. Every call carries `--no-launch` but
 // `--version`, which the command answers alone, with Sediment quit too.
 //
+// The Shelf is eager, the Archive lazy. A Sediment with ARCHIVE_FEATURES
+// ranks the Shelf's matches and the Archive's apart (SHELF_FIRST), and the
+// pane offers the Archive's behind one row; an older one lists both in one
+// ranking, and the pane drops the archived rows, as it always has.
+//
 // The mention is Claude Code's own: the `@shelf:<uri>` its `@` menu inserts
 // for the picker server, `sediment mcp --picker`. The pane never spells a
 // URI. It asks Claude Code what the server lists, through Claude Code's
@@ -23,6 +28,16 @@ export const SERVER = 'shelf'
 export const CONNECT_ARGV = ['claude', 'mcp', 'add', '--scope', 'user', SERVER, '--', 'sediment', 'mcp', '--picker']
 /** The commands of the contract the pane needs (`features`). */
 export const FEATURES = ['search', 'read']
+/**
+ * The commands that reach the Archive on request: `search --shelf-first`,
+ * and `read` of an archived artifact. Working names until Sediment ships
+ * them (SED-403); without them the pane shows the Shelf alone.
+ */
+export const ARCHIVE_FEATURES = ['search_shelf_first', 'read_archived']
+/** The `search` flag that ranks the Shelf's matches and the Archive's apart. */
+export const SHELF_FIRST = '--shelf-first'
+/** The `search` key that holds the Archive's matches under SHELF_FIRST. */
+export const ARCHIVED_ROWS = 'archived_rows'
 /** How long one `sediment` call may take before it counts as failed. */
 const TIMEOUT_MS = 10_000
 /** How long `claude mcp add` may take. */
@@ -41,61 +56,94 @@ export type Outcome<T> = { ok: true; value: T } | ({ ok: false } & Failure)
 
 // MARK: - the capability check
 
+/** What this Sediment can do past FEATURES: reach the Archive on request. */
+export type Capability = { archive: boolean }
+
 /**
- * Whether this `sediment` has every command in FEATURES. No JSON, or a
- * command missing from `features`, is a Sediment older than /shelf.
+ * Whether this `sediment` has every command in FEATURES, and whether it has
+ * ARCHIVE_FEATURES too. No JSON, or a command of FEATURES missing from
+ * `features`, is a Sediment older than /shelf; ARCHIVE_FEATURES missing is
+ * only a Sediment whose pane shows the Shelf alone.
  */
-export async function capable($: EngineInterface): Promise<Outcome<true>> {
+export async function capable($: EngineInterface): Promise<Outcome<Capability>> {
   const ran = await run($, ['sediment', '--version', '--json'])
   if (!ran.ok) return ran
   const features = parse(ran.value.stdout)?.features
-  const has = Array.isArray(features) && FEATURES.every(feature => features.includes(feature))
-  return ran.value.exitCode === 0 && has ? { ok: true, value: true } : { ok: false, phase: 'older' }
+  const has = (wanted: string[]) => Array.isArray(features) && wanted.every(feature => features.includes(feature))
+  if (ran.value.exitCode !== 0 || !has(FEATURES)) return { ok: false, phase: 'older' }
+  return { ok: true, value: { archive: has(ARCHIVE_FEATURES) } }
 }
 
 // MARK: - search
 
+/** How `search` is asked: `shelfFirst` once the capability check found ARCHIVE_FEATURES. */
+export type SearchOptions = { shelfFirst: boolean }
+
 /**
- * The words as `sediment search` takes them. A word that starts with `--`
- * (or is `-h`) would be read as an option and refused, so each word loses
- * its leading hyphens: Search… folds punctuation away anyway.
+ * The query's words as `sediment search` takes them. A word that starts with
+ * `--` (or is `-h`) would be read as an option and refused, so each word
+ * loses its leading hyphens: Search… folds punctuation away anyway.
  */
-export function searchArgv(query: string): string[] {
-  const words = query
+export function wordsOf(query: string): string[] {
+  return query
     .split(/\s+/)
     .map(word => word.replace(/^-+/, ''))
     .filter(word => word.length > 0)
-  return ['sediment', 'search', ...words, '--json', '--no-launch']
 }
 
+/** `sediment search` for `query`, with SHELF_FIRST only where this Sediment has it. */
+export function searchArgv(query: string, { shelfFirst }: SearchOptions = { shelfFirst: false }): string[] {
+  return ['sediment', 'search', ...wordsOf(query), ...(shelfFirst ? [SHELF_FIRST] : []), '--json', '--no-launch']
+}
+
+/** Search…'s answer, as two lists: the Shelf's matches, and the Archive's behind them. */
+export type Found = { shelf: ShelfRow[]; archived: ShelfRow[] }
+
 /**
- * Search…'s rows for `query`, artifacts on the Shelf alone: a tag row, or a
- * kind this pane doesn't know, is not pickable. `search` lists archived
- * artifacts too, marked `archived: true`, and the pane shows the Shelf only.
- * A row with no link yet is still settling, and joins the list once it has one.
+ * Search…'s rows for `query`, artifacts alone: a tag row, or a kind this
+ * pane doesn't know, is not pickable. Under SHELF_FIRST the Archive's
+ * matches come apart, in ARCHIVED_ROWS, offered only for a query with words.
+ * Without it `search` lists archived artifacts among the rest, marked
+ * `archived: true`, and the pane drops them: `archived` is empty. A row
+ * with no link yet is still settling, and joins the list once it has one.
  */
 export async function search(
   $: EngineInterface,
   query: string,
   now: number,
-): Promise<Outcome<ShelfRow[]>> {
-  const ran = await run($, searchArgv(query))
+  options: SearchOptions = { shelfFirst: false },
+): Promise<Outcome<Found>> {
+  const ran = await run($, searchArgv(query, options))
   if (!ran.ok) return ran
   const { exitCode, stdout, stderr } = ran.value
   if (exitCode !== 0) return refusal(stderr)
-  const rows = parse(stdout)?.search?.rows
-  if (!Array.isArray(rows)) {
+  const answer = parse(stdout)?.search
+  if (!Array.isArray(answer?.rows)) {
     return { ok: false, phase: 'failed', message: 'Sediment answered in a way this pane doesn’t read; update Sediment.' }
   }
-  const hits: ShelfRow[] = []
+  const shelf = artifacts(answer.rows, now).filter(({ archived }) => !archived).map(({ row }) => row)
+  const archivedRows: unknown = answer[ARCHIVED_ROWS]
+  const archived =
+    options.shelfFirst && wordsOf(query).length > 0 && Array.isArray(archivedRows)
+      ? artifacts(archivedRows, now).map(({ row }) => row)
+      : []
+  return { ok: true, value: { shelf, archived } }
+}
+
+/** The pickable artifacts among `rows`, each with whether `search` marked it archived. */
+function artifacts(rows: any[], now: number): { row: ShelfRow; archived: boolean }[] {
+  const found: { row: ShelfRow; archived: boolean }[] = []
   for (const row of rows) {
-    if (row?.kind !== 'artifact' || row.archived === true) continue
+    if (row?.kind !== 'artifact') continue
     if (typeof row.id !== 'string' || typeof row.link !== 'string') continue
     const fileName = typeof row.file_name === 'string' ? row.file_name : ''
     const title = typeof row.title === 'string' && row.title !== '' ? row.title : fileName
-    hits.push({ id: row.id, link: row.link, title, fileName, facts: facts(row, now), described: described(title, row, now) })
+    found.push({
+      row: { id: row.id, link: row.link, title, fileName, facts: facts(row, now), described: described(title, row, now) },
+      archived: row.archived === true,
+    })
   }
-  return { ok: true, value: hits }
+  return found
 }
 
 /** The muted line under a title: the day it last changed, then its tags. */
@@ -241,7 +289,12 @@ export function resourceFor(row: Pick<ShelfRow, 'title' | 'described'>, listed: 
   return matched.length === 1 ? matched[0] : undefined
 }
 
-/** What ↩ inserts: Claude Code's mention of the resource, else the row's link and title. */
+/**
+ * What ↩ inserts: Claude Code's mention of the resource, else the row's link
+ * and title. An archived row has no resource (the `@` menu lists the Shelf
+ * alone), so it always inserts its link: a resource of the same title would
+ * be another artifact.
+ */
 export function mention(row: Pick<ShelfRow, 'link' | 'title'>, resource: Resource | undefined): string {
   return resource === undefined ? `${row.link} “${row.title}”` : `@${resource.server}:${resource.uri}`
 }

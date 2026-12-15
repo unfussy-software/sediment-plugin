@@ -37,7 +37,13 @@ export type ShelfView = {
   connection: ShelfConnection
   /** The line for `failed`: what `sediment` said went wrong. */
   message: string | null
+  /** The Shelf's matches. */
   rows: ShelfRow[]
+  /** The Archive's matches, offered behind one row; none for an empty query or an older Sediment. */
+  archived: ShelfRow[]
+  /** Whether the list shows the Archive's matches, after ↩ on that row, in place of the Shelf's. */
+  inArchive: boolean
+  /** In the Shelf's list, `rows.length` is the Archive's row. */
   selected: number
   /** The selected row's first words, once read; `""` when it has none past its title. */
   excerpt: { id: string; text: string } | null
