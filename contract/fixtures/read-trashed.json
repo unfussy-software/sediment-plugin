@@ -11,7 +11,7 @@
     "error" : {
       "code" : "item_not_found",
       "hint" : "Restore it in Sediment (⌘⌫), then read it.",
-      "message" : "“Draft” is in the Trash, and `read` reads the Shelf alone.",
+      "message" : "“Draft” is in the Trash, which `read` doesn’t read.",
       "retryable" : false
     },
     "ok" : false,
