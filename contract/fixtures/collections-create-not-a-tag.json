@@ -1,0 +1,24 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "create",
+    "Team",
+    "--tag",
+    "two words",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "collections.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "A tag is letters, digits, _ or -, with at least one letter, and no spaces.",
+      "message" : "“two words” isn’t a tag.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

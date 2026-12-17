@@ -1,0 +1,29 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "create",
+    "Quarter close",
+    "--tag",
+    "q3",
+    "--tag",
+    "#Finance",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "collections.json",
+  "stderr" : null,
+  "stdout" : {
+    "collections" : [
+      {
+        "name" : "Quarter close",
+        "tags" : [
+          "q3",
+          "finance"
+        ]
+      }
+    ],
+    "ok" : true,
+    "schema_version" : 1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "--json"
+  ],
+  "exit_code" : 0,
+  "schema" : "collections.json",
+  "stderr" : null,
+  "stdout" : {
+    "collections" : [
+
+    ],
+    "ok" : true,
+    "schema_version" : 1
+  }
+}

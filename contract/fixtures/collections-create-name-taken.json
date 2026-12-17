@@ -1,0 +1,24 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "create",
+    "Quarter close",
+    "--tag",
+    "team",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "collections.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "Give another name, or run `sediment collections` to see its tags.",
+      "message" : "A collection named “Quarter close” already holds other tags.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

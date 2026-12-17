@@ -1,0 +1,24 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "create",
+    "Team",
+    "--tag",
+    "team",
+    "--json"
+  ],
+  "exit_code" : 2,
+  "schema" : "collections.json",
+  "stderr" : {
+    "error" : {
+      "code" : "internal_error",
+      "hint" : "Try again in a moment; your sync provider may still be downloading them.",
+      "message" : "Sediment couldn’t read the saved collections in the shelf folder.",
+      "retryable" : true
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}
