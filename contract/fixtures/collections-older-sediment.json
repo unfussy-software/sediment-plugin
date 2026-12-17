@@ -1,0 +1,26 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "create",
+    "Quarter close",
+    "--tag",
+    "q3",
+    "--tag",
+    "#Finance",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "collections.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "Relink the command from Sediment’s Settings ▸ Terminal ▸ Command Line Tool, then try again.",
+      "message" : "The sediment command and the Sediment app are different versions.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

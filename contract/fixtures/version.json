@@ -16,6 +16,7 @@
       "read",
       "export",
       "versions",
+      "collections",
       "search_shelf_first",
       "read_archived"
     ],

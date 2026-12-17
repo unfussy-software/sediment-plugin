@@ -20,7 +20,7 @@ never change under you.
 | [The rules](#the-rules) | The three rules every integration keeps. |
 | [The capability check](#the-capability-check) | What this Sediment can do, asked once before anything else. |
 | [Not starting Sediment](#not-starting-sediment) | How to keep a command from opening Sediment. |
-| [The commands](#the-commands) | The five commands: what each takes and gives. |
+| [The commands](#the-commands) | The six commands: what each takes and gives. |
 | [The artifact](#the-artifact) | The one shape every reply gives an artifact in, and its link. |
 | [Failures](#failures) | The error codes, the exit codes and the hints. |
 | [Fixtures](#fixtures) | How to read the recorded runs in `fixtures/`. |
@@ -51,7 +51,7 @@ sediment --version --json
 ```
 
 ```json
-{"build":"530","contract":1,"features":["find","search","read","export","versions","search_shelf_first","read_archived"],"version":"0.53.0"}
+{"build":"530","contract":1,"features":["find","search","read","export","versions","collections","search_shelf_first","read_archived"],"version":"0.53.0"}
 ```
 
 | Key | Type | Means |
@@ -113,12 +113,13 @@ are “not JSON”: ask the person to update Sediment.
 | `read` | 0.57.0 | 0.57.0 |
 | `export` | 0.59.0 | 0.59.0 |
 | `versions` | 0.59.0 | 0.59.0 |
+| `collections` | 0.60.0 | 0.60.0 |
 | `search_shelf_first` | 0.59.0 | 0.59.0 |
 | `read_archived` | 0.59.0 | 0.59.0; before it, `read` refused an archived artifact |
 
 0.57.0 is the release that added `--version --json`, so every Sediment that
 answers the check in JSON has the first three. Check `features` anyway: a
-later feature joins it, as `export` and `versions` did, and a Sediment from
+later feature joins it, as `export`, `versions` and `collections` did, and a Sediment from
 before that feature answers the check without it, in the shape of fixture
 `version` with that name missing. A Sediment without `search_shelf_first`
 refuses `--shelf-first` as an unknown option; one without `read_archived`
@@ -140,7 +141,8 @@ environment variable reaches every `sediment` that environment runs.
 With either, a command with nothing answering fails with `app_unavailable`,
 retryable, exit 2: fixtures `find-sediment-not-running`,
 `search-sediment-not-running`, `read-sediment-not-running`,
-`export-sediment-not-running` and `versions-sediment-not-running`.
+`export-sediment-not-running`, `versions-sediment-not-running` and
+`collections-sediment-not-running`.
 
 ## The commands
 
@@ -158,6 +160,7 @@ line; the fixtures put `--no-launch` after the command and `--json` last.
 | [`read`](#sediment-read) | One artifact and its text | Shelf&nbsp;and&nbsp;Archive |
 | [`export`](#sediment-export) | One artifact as a PDF, written to a file | Shelf&nbsp;and&nbsp;Archive |
 | [`versions`](#sediment-versions) | The versions kept of an artifact, newest first; `--save` writes one to a file | Shelf,&nbsp;Archive and&nbsp;Trash |
+| [`collections`](#sediment-collections) | The shelf’s saved collections, in the window’s order; `create` saves a new one | The&nbsp;shelf’s collections |
 
 ### `sediment find`
 
@@ -409,6 +412,54 @@ Schema: `schema/versions.json`. Fixtures: `versions`, `versions-none-kept`,
 `versions-save-not-html`, `versions-not-on-this-shelf`,
 `versions-sediment-not-running`, `versions-older-sediment`.
 
+### `sediment collections`
+
+```text
+sediment collections --json [--no-launch]
+sediment collections create --json [--no-launch] <name> --tag <tag> [--tag <tag>]…
+```
+
+The shelf’s saved collections, in the order Sediment’s window lists them,
+another Mac’s newest included. A
+saved collection is a name for a group of tags: in Sediment it gathers every
+artifact carrying any of them. Reach the artifacts with `find --tag`.
+
+```json
+{"collections":[{"name":"Quarter close","tags":["q3","finance"]}],
+ "ok":true,"schema_version":1}
+```
+
+| Key in each of `collections` | Type | Means |
+|---|---|---|
+| `name` | string | The collection’s name, as it was given. Names are unique, compared ignoring case. |
+| `tags` | array of strings | Its tags, lowercase, without `#`, in the order it holds them. |
+
+No collections answers `"collections":[]`.
+
+`create` saves a new collection at the end of the list, as New Collection…
+does in Sediment, and replies with the list as it stands after: a
+collection it made is last, and a repeat leaves the list as it was, so find
+the collection by its name, never by its place. **It’s the one
+command here that changes the shelf**, so run it only when the person asks
+for a collection. A tag no artifact carries yet is accepted. The same name
+with the same tags again changes nothing and succeeds, so a retry is safe;
+the same name with other tags is refused. Changing, removing or reordering a
+collection is done in Sediment.
+
+| Refused when | Code |
+|---|---|
+| The name is empty | `invalid_argument` |
+| There is no `--tag`, or a value isn’t a tag | `invalid_argument` |
+| Another collection has the name, with other tags | `invalid_argument` |
+| Sediment couldn’t read the saved collections, which your sync provider may still be downloading | `internal_error`, `retryable` |
+
+Schema: `schema/collections.json`. Fixtures: `collections-none`,
+`collections-create`, `collections-create-again`, `collections`,
+`collections-create-name-taken`, `collections-create-no-name`,
+`collections-create-no-tags`, `collections-create-not-a-tag`,
+`collections-create-unreadable`, `collections-sediment-not-running`,
+`collections-older-sediment`.
+
 ## The artifact
 
 Every reply that names an artifact gives it in one shape: `item` in
@@ -469,8 +520,8 @@ are for a person, and their wording may change. Schema: `schema/error.json`.
 | `file_too_large` | `export`’s PDF is over 20 MB, or `versions --save`’s version is over the 2 MB Sediment keeps one at. Nothing was written. |
 | `file_unreadable` | `export` or `versions --save` couldn’t write the file. Nothing was left behind. |
 
-The others, `content_changed` and `storage_full`, come from commands that
-change the shelf, which this contract doesn’t cover.
+The others, `content_changed` and `storage_full`, come from `add` and
+`update`, which change artifacts, and this contract doesn’t cover them.
 
 ### Hints
 

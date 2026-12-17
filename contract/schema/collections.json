@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "collections",
+  "description": "What `sediment collections --json` prints on stdout: the shelf's saved collections, in the order Sediment's window lists them; or, after `sediment collections create --json <name> --tag <tag>…`, the list as it stands after the create: a collection it made is last, and a repeat of one already there makes nothing and leaves the list unchanged. A failure is error.json on stderr. More keys may be added; ignore any you don't know.",
+  "type": "object",
+  "required": ["schema_version", "ok", "collections"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "ok": { "type": "boolean", "const": true },
+    "collections": {
+      "type": "array",
+      "description": "Every saved collection, in the window's order; empty when there are none.",
+      "items": { "$ref": "#/$defs/collection" }
+    }
+  },
+  "$defs": {
+    "collection": {
+      "type": "object",
+      "required": ["name", "tags"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The collection's name, as the person or agent gave it. Names are unique, compared ignoring case."
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Its tags, lowercase, without `#`, in the order it holds them. A collection gathers every artifact carrying any of them."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

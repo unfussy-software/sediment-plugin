@@ -1,0 +1,22 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "create",
+    "Team",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "collections.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "Try `sediment collections create Q3 --tag q3`, quoting a name that contains spaces.",
+      "message" : "`collections create` takes a name and at least one --tag.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}

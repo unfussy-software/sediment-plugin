@@ -1,0 +1,24 @@
+{
+  "argv" : [
+    "sediment",
+    "collections",
+    "create",
+    " ",
+    "--tag",
+    "q3",
+    "--json"
+  ],
+  "exit_code" : 1,
+  "schema" : "collections.json",
+  "stderr" : {
+    "error" : {
+      "code" : "invalid_argument",
+      "hint" : "Give one, as in `sediment collections create Q3 --tag q3`.",
+      "message" : "The collection needs a name.",
+      "retryable" : false
+    },
+    "ok" : false,
+    "schema_version" : 1
+  },
+  "stdout" : null
+}
