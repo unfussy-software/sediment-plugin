@@ -46,6 +46,9 @@ FIXTURES = os.path.join(CONTRACT, "fixtures")
 SCENARIO_SUFFIXES = {
     "-sediment-not-running": "not-running",
     "-older-sediment": "different-versions",
+    # The same call on a shelf with nothing to list (collections-none beside
+    # collections); left to the ok shelf, it would answer whichever sorts first.
+    "-none": "empty",
 }
 
 
@@ -179,6 +182,13 @@ def answer(argv, scenario, fixtures):
                 return from_fixture(name, fixtures)
         if command == "read":
             return from_fixture("read-older-sediment", fixtures)
+
+    if scenario == "empty":
+        # A call an empty shelf's fixture records gets that fixture, as
+        # `collections` gets collections-none.
+        for name, f in fixtures.items():
+            if scenario_of(name) == "empty" and shape(f["argv"][1:]) == (words, flags):
+                return from_fixture(name, fixtures)
 
     # An exact match against the ok shelf's fixtures answers first.
     # A fixture can record a call twice: plain, and refused because the file
