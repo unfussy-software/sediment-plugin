@@ -29,6 +29,9 @@ Environment:
   SEDIMENT_KIT_DESTINATION_EXISTS
                          Set: a call whose file is already there answers from
                          its "-file-exists" fixture, as export-file-exists.
+  SEDIMENT_KIT_FIXTURE   A fixture's name, such as read-shown-unfinished. A call
+                         the ok shelf records more than once answers from this
+                         one; unset, from the plain one, the shortest name.
 """
 import json
 import os
@@ -153,7 +156,7 @@ def answer(argv, scenario, fixtures):
             # builds one from version.json: an earlier version, without `read`.
             out = dict(reply.stdout)
             out["version"], out["build"] = "0.40.0", "400"
-            out["features"] = [f for f in out["features"] if f != "read"]
+            out["features"] = [f for f in out["features"] if f.split("_")[0] != "read"]
             reply = Reply(0, out, None, None)
         return reply
 
@@ -193,14 +196,17 @@ def answer(argv, scenario, fixtures):
     # An exact match against the ok shelf's fixtures answers first.
     # A fixture can record a call twice: plain, and refused because the file
     # it would write is already there (export-file-exists beside export).
-    # SEDIMENT_KIT_DESTINATION_EXISTS picks the second.
+    # SEDIMENT_KIT_DESTINATION_EXISTS picks the second. Or several times, for
+    # what the page held (read-shown beside read): the shortest name is the
+    # plain reply, and SEDIMENT_KIT_FIXTURE picks another.
     if scenario != "empty":
         exists = bool(os.environ.get("SEDIMENT_KIT_DESTINATION_EXISTS"))
-        for name, f in fixtures.items():
-            if scenario_of(name) or name == "version" or name.endswith(EXISTS_SUFFIX) != exists:
-                continue
-            if shape(f["argv"][1:]) == (words, flags):
-                return from_fixture(name, fixtures)
+        recorded = [name for name, f in fixtures.items()
+                    if not scenario_of(name) and name != "version" and name.endswith(EXISTS_SUFFIX) == exists
+                    and shape(f["argv"][1:]) == (words, flags)]
+        if recorded:
+            asked = os.environ.get("SEDIMENT_KIT_FIXTURE")
+            return from_fixture(asked if asked in recorded else min(recorded, key=len), fixtures)
 
     if command not in RULED:
         # A command the fixtures alone teach the fake answers only what they record.
@@ -249,9 +255,11 @@ def answer(argv, scenario, fixtures):
     if item is None:
         return from_fixture("read-not-on-this-shelf", fixtures)
     # No fixture holds this artifact's text, so the kit says so in its place.
-    return Reply(0, {"item": item, "ok": True, "schema_version": 1,
-                     "text": {"content": f"{item['title']}: the kit has no fixture for this artifact's text.",
-                              "truncated": False}})
+    text = {"content": f"{item['title']}: the kit has no fixture for this artifact's text.", "truncated": False}
+    out = {"item": item, "ok": True, "schema_version": 1, "text": text}
+    if "read_shown" in fixtures["version"]["stdout"]["features"]:
+        out["shown"], out["saved"] = dict(text), {"items": None}
+    return Reply(0, out)
 
 
 def emit(stream, body):
@@ -287,9 +295,14 @@ def main():
         err = reply.stderr["error"]
         say(sys.stderr, f"{err['message']} {err['hint']}")
     elif command == "read":
-        # The text form the contract documents: title, Path:, Link:, a blank line, the text.
+        # The text form the contract documents: title, Path:, Link:, a blank line,
+        # the text as shown or, without one, the file's, then what the page saved.
         item, text = reply.stdout["item"], reply.stdout["text"]
-        say(sys.stdout, f"{item['title']}\nPath: {item['path']}\nLink: {item['link']}\n\n{text.get('content') or ''}")
+        content = (reply.stdout.get("shown") or {}).get("content") or text.get("content") or ""
+        say(sys.stdout, f"{item['title']}\nPath: {item['path']}\nLink: {item['link']}\n\n{content}")
+        items = (reply.stdout.get("saved") or {}).get("items")
+        if items:
+            say(sys.stdout, f"\nWhat the artifact saved:\n{json.dumps(items, ensure_ascii=False, sort_keys=True)}")
     elif command == "--version":
         out = reply.stdout
         say(sys.stdout, f"sediment {out['version']} ({out['build']})")

@@ -38,13 +38,16 @@ def load_fake():
 scenario_of = load_fake().scenario_of
 
 
-def fake(argv, scenario="ok", log=None, contract=None, destination_exists=False):
+def fake(argv, scenario="ok", log=None, contract=None, destination_exists=False, fixture=None):
     env = dict(os.environ, SEDIMENT_KIT_SCENARIO=scenario)
     env.pop("SEDIMENT_KIT_LOG", None)
     env.pop("SEDIMENT_KIT_CONTRACT", None)
     env.pop("SEDIMENT_KIT_DESTINATION_EXISTS", None)
+    env.pop("SEDIMENT_KIT_FIXTURE", None)
     if destination_exists:
         env["SEDIMENT_KIT_DESTINATION_EXISTS"] = "1"
+    if fixture:
+        env["SEDIMENT_KIT_FIXTURE"] = fixture
     if log:
         env["SEDIMENT_KIT_LOG"] = log
     if contract:
@@ -60,7 +63,7 @@ class FakeSediment(unittest.TestCase):
                 f = json.load(handle)
             with self.subTest(fixture=name):
                 done = fake(f["argv"][1:], scenario_of(name) or "ok",
-                            destination_exists=name.endswith("-file-exists"))
+                            destination_exists=name.endswith("-file-exists"), fixture=name)
                 self.assertEqual(done.returncode, f["exit_code"])
                 self.assertEqual(json.loads(done.stdout) if done.stdout else None, f["stdout"])
                 self.assertEqual(json.loads(done.stderr) if done.stderr else None, f["stderr"])
@@ -99,9 +102,52 @@ class FakeSediment(unittest.TestCase):
         self.assertEqual(answered, ["search", "search-sediment-not-running"])
         self.assertEqual(scenario_of("search-sediment-not-running"), "not-running")
 
+    def test_one_call_with_several_fixtures_answers_the_plain_one_unless_asked(self):
+        # One read, recorded twice more under longer names, both of which sort
+        # before read.json: the shortest name is the plain reply, and
+        # SEDIMENT_KIT_FIXTURE picks another.
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = os.path.join(tmp, "contract")
+            shutil.copytree(os.path.join(ROOT, "contract"), contract)
+            with open(os.path.join(FIXTURES, "read.json"), encoding="utf-8") as handle:
+                plain = json.load(handle)
+            for name in ("read-kit-one", "read-kit-one-more"):
+                with open(os.path.join(contract, "fixtures", name + ".json"), "w", encoding="utf-8") as handle:
+                    json.dump(plain, handle)
+            log = os.path.join(tmp, "calls.jsonl")
+            call = [*plain["argv"][1:], "--no-launch"]
+            fake(call, log=log, contract=contract)
+            fake(call, log=log, contract=contract, fixture="read-kit-one-more")
+            # A fixture that records another call doesn't answer this one.
+            fake(call, log=log, contract=contract, fixture="search")
+            with open(log, encoding="utf-8") as handle:
+                answered = [json.loads(line)["fixture"] for line in handle]
+        self.assertEqual(answered, ["read", "read-kit-one-more", "read"])
+
+    def test_a_page_with_no_fixture_has_the_keys_this_contract_gives(self):
+        # The kit makes up the text of a page no fixture reads. Where the
+        # contract offers read_shown, so does that reply.
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = os.path.join(tmp, "contract")
+            shutil.copytree(os.path.join(ROOT, "contract"), contract)
+            with open(os.path.join(FIXTURES, "read-another-artifact.json"), encoding="utf-8") as handle:
+                call = json.load(handle)["argv"][1:]
+            os.remove(os.path.join(contract, "fixtures", "read-another-artifact.json"))
+            version = os.path.join(contract, "fixtures", "version.json")
+            with open(version, encoding="utf-8") as handle:
+                recorded = json.load(handle)
+            for features, wanted in ((["search", "find", "read"], False),
+                                     (["search", "find", "read", "read_shown"], True)):
+                recorded["stdout"]["features"] = features
+                with open(version, "w", encoding="utf-8") as handle:
+                    json.dump(recorded, handle)
+                reply = json.loads(fake(call, contract=contract).stdout)
+                self.assertIn("the kit has no fixture", reply["text"]["content"])
+                self.assertEqual(("shown" in reply, "saved" in reply), (wanted, wanted), features)
+
     def test_older_lacks_read(self):
         reply = json.loads(fake(["--version", "--json"], "older").stdout)
-        self.assertNotIn("read", reply["features"])
+        self.assertEqual([f for f in reply["features"] if f.split("_")[0] == "read"], [])
 
     def test_not_installed_answers_as_a_missing_command(self):
         # The checker takes `sediment` off PATH; a call that reaches the fake
