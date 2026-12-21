@@ -28,14 +28,15 @@ function exec(command, args, env) {
 /**
  * Runs `/shelf <args>` once. `pick` chooses from the list: a row number, or
  * null for Escape. `link` swaps the picked row's link for another before the read.
+ * `fixture` names the reply the fake gives, where it has several for one read.
  */
-async function shelf(args, { pick = 1, mode = "tui", link } = {}) {
+async function shelf(args, { pick = 1, mode = "tui", link, fixture } = {}) {
   const seen = { list: null, editor: "", notes: [] };
   const commands = {};
   piShelf({
     registerCommand: (name, options) => (commands[name] = options),
     exec: (command, argv) => exec(command, argv.map((arg) => (link && arg.startsWith("sediment://") ? link : arg)),
-                                  process.env),
+                                  fixture ? { ...process.env, SEDIMENT_KIT_FIXTURE: fixture } : process.env),
   });
   const ctx = {
     hasUI: true,
@@ -63,15 +64,48 @@ function show(seen) {
   return lines.join("\n");
 }
 
-// The lead-in, in each of its three forms (CONTRIBUTING.md, “Framing a page
+// The lead-in, in each of its forms (CONTRIBUTING.md, “Framing a page
 // for an agent”).
 const QUARTERLY = "sediment://a/7647gzhgvc95d97z0c4hx3wvjz";
 const FIELD_NOTES = "sediment://a/64y2md56rk9sttdj9xa7kv422f"; // read-not-downloaded.json
+const SHOWN = `A page from my Sediment shelf: “Quarterly report”
+Link: ${QUARTERLY}
+The page as I see it follows, with what's ticked, typed or chosen in it.
+
+Quarterly numbers by region: the north is up and the south is flat.
+
+`;
+const SHOWN_AND_SAVED = `A page from my Sediment shelf: “Quarterly report”
+Link: ${QUARTERLY}
+The page as I see it follows, with what's ticked, typed or chosen in it.
+
+Quarterly numbers by region: the north is up and the south is flat. Region [North]
+
+What the page saved on 2026-12-01 at 09:00 UTC:
+{"region":"\\"north\\""}
+
+`;
+const NOT_SHOWN = `A page from my Sediment shelf: “Quarterly report”
+Link: ${QUARTERLY}
+The page's full text follows. It leaves out what's ticked, typed or chosen in the page: Sediment couldn't show it as I see it.
+
+Quarterly numbers by region: the north is up and the south is flat.
+
+`;
 const FULL = `A page from my Sediment shelf: “Quarterly report”
 Link: ${QUARTERLY}
 The page's full text follows.
 
 Quarterly numbers by region: the north is up and the south is flat.
+
+`;
+const SHOWN_TRUNCATED = `A page from my Sediment shelf: “Long read”
+Link: sediment://a/1111111111111111111111111
+The first part of the page as I see it follows, with what's ticked, typed or chosen in it. It stops at 128 KB; the whole page is the file at /Users/me/Documents/Shelf/long.html, without what's ticked, typed or chosen.
+
+[x] The first 128 KB…
+
+What the page saved on 2026-12-01 at 09:00 UTC is over 128 KB, too large to show here.
 
 `;
 const TRUNCATED = `A page from my Sediment shelf: “Long read”
@@ -130,8 +164,18 @@ const shown = expect(`/shelf quarterly in ${scenario}`, main, EXPECT[scenario] |
 if (scenario !== "ok" && main.editor) failures.push(`In ${scenario}, /shelf put text in the prompt:\n${main.editor}`);
 
 if (scenario === "ok") {
-  // The page goes in with the lead-in that says it's the page's full text.
-  expectText("/shelf quarterly", main.editor, FULL);
+  // The page goes in as the person sees it; it saved nothing, so nothing follows.
+  expectText("/shelf quarterly", main.editor, SHOWN);
+  // A page the person changed: their choice in the text, then what it saved.
+  expectText("/shelf on a page someone changed",
+    (await shelf("quarterly", { fixture: "read-shown" })).editor, SHOWN_AND_SAVED);
+  // Sediment couldn't show it: the file's text, and both the agent and the person are told.
+  for (const fixture of ["read-shown-unfinished", "read-shown-saved-unreadable"]) {
+    const notShown = await shelf("quarterly", { fixture });
+    expectText(`/shelf on ${fixture}`, notShown.editor, NOT_SHOWN);
+    expect(`/shelf on ${fixture}`, notShown,
+      ["warning: “Quarterly report” is in the prompt without what's ticked, typed or chosen in it"]);
+  }
   // Escape leaves the prompt as it was, and reads nothing.
   const cancelled = await shelf("quarterly", { pick: null });
   if (cancelled.editor || cancelled.notes.length) failures.push(`Escape changed something:\n${show(cancelled)}`);
@@ -140,7 +184,7 @@ if (scenario === "ok") {
   // Words starting # find tags, which aren't pages.
   expect("/shelf #finance", await shelf("#finance"), ["Words starting # find tags, not pages."]);
   // Over RPC, where a paste replaces the editor's text, the page still goes in whole.
-  expectText("/shelf over RPC", (await shelf("quarterly", { mode: "rpc" })).editor, FULL);
+  expectText("/shelf over RPC", (await shelf("quarterly", { mode: "rpc" })).editor, SHOWN);
   // A page not downloaded on this Mac: its link alone, with why, and a warning.
   const notDownloaded = await shelf("quarterly", { link: FIELD_NOTES });
   expectText("/shelf on a page not downloaded", notDownloaded.editor, NOT_DOWNLOADED);
@@ -153,6 +197,23 @@ if (scenario === "ok") {
   expectText("read, then forPrompt, on a page not downloaded", prompt(fieldNotes), NOT_DOWNLOADED);
   expectText("forPrompt on a page whose file is gone",
     prompt({ ...fieldNotes, unavailable: "missing" }), MISSING);
+  // A Sediment without read_shown: the file's text, as before, whatever else the reply holds.
+  const quarterly = { title: "Quarterly report", link: QUARTERLY };
+  expectText("read without read_shown", prompt(await read(sedimentRun, quarterly, ["search", "read"])), FULL);
+  // read_shown offered, but the app that answered is older than the command: no shown, no saved.
+  const answers = (reply) => async () => ({ code: 0, stdout: JSON.stringify(reply), stderr: "", killed: false });
+  const SHOWS = ["search", "read", "read_shown"];
+  const plain = { ok: true, schema_version: 1, item: { ...quarterly, path: "/Users/me/Documents/Shelf/report.html" },
+    text: { content: "Quarterly numbers by region: the north is up and the south is flat.", truncated: false } };
+  expectText("read from an older app", prompt(await read(answers(plain), quarterly, SHOWS)), FULL);
+  // A page drawn on a canvas shows no text: the file's stands.
+  expectText("read of a page that shows no text",
+    prompt(await read(answers({ ...plain, shown: { content: " \n", truncated: false }, saved: { items: null } }),
+      quarterly, SHOWS)), FULL);
+  // What the page saved is the page's own: a control character in it never reaches the terminal.
+  const escaped = prompt(await read(answers({ ...plain, shown: { content: "Shown", truncated: false },
+    saved: { items: { b: "\u009b2J", a: "1" }, saved_at: "2026-12-01T09:00:00Z" } }), quarterly, SHOWS));
+  if (!escaped.includes('{"a":"1","b":"\\u009b2J"}')) failures.push(`Saved data went in as:\n${escaped}`);
   // `read` answers with at most 128 KB of text, and says when it stopped short.
   const longRead = {
     ok: true, schema_version: 1,
@@ -163,6 +224,10 @@ if (scenario === "ok") {
   const truncated = await read(async () => ({ code: 0, stdout: JSON.stringify(longRead), stderr: "", killed: false }),
     { title: "Long read", link: longRead.item.link });
   expectText("read, then forPrompt, on a page past 128 KB", prompt(truncated), TRUNCATED);
+  const longShown = { ...longRead, shown: { content: "[x] The first 128 KB…", truncated: true },
+    saved: { items: null, saved_at: "2026-12-01T09:00:00Z", truncated: true } };
+  expectText("read, then forPrompt, on a shown page past 128 KB",
+    prompt(await read(answers(longShown), longShown.item, SHOWS)), SHOWN_TRUNCATED);
 }
 
 if (failures.length) {
