@@ -82,13 +82,27 @@ was going on "the text you quoted".
 ```
 A page from my Sediment shelf: “Quarterly report”
 Link: sediment://a/7647gzhgvc95d97z0c4hx3wvjz
-The page's full text follows.
+The page as I see it follows, with what's ticked, typed or chosen in it.
 
-Quarterly numbers by region: the north is up and the south is flat.
+Quarterly numbers by region: the north is up and the south is flat. Region [North]
+
+What the page saved on 2026-12-01 at 09:00 UTC:
+{"region":"\"north\""}
 ```
 
-The third line depends on `read`'s `text`
-([contract/README.md](contract/README.md)):
+Where `features` has `read_shown`, hand over `read`'s `shown`: the page as the
+person sees it, with what they ticked, typed or chose. Then add what it `saved`,
+if anything, so an agent changing the page's code keeps the names it saves
+under. Use `text`, the words in the file, when `shown` isn't there, or when its
+`content` is null or blank: the page didn't open in time, or shows no text.
+
+The third line says which one follows ([contract/README.md](contract/README.md)):
+
+| `shown` | The third line | Then |
+|---|---|---|
+| `content`, `truncated` false | The page as I see it follows, with what's ticked, typed or chosen in it. | `shown`, then what it saved. |
+| `content`, `truncated` true | The first part of the page as I see it follows, with what's ticked, typed or chosen in it. It stops at 128 KB; the whole page is the file at `<path>`, without what's ticked, typed or chosen. | `shown`, then what it saved. |
+| None to use | As for `text`, below. | |
 
 | `text` | The third line | Then |
 |---|---|---|
@@ -98,12 +112,16 @@ The third line depends on `read`'s `text`
 | `content` null, `unavailable` `missing` | The page's text isn't on this Mac: its file is gone. Only the link is here. | Nothing. |
 | `content` null, any other `unavailable` | The page's text isn't on this Mac. Only the link is here. | Nothing. |
 
+When `text` stands in because `shown` has an `unavailable`, end the third line
+with this, and tell the person too: “It leaves out what's ticked, typed or
+chosen in the page: Sediment couldn't show it as I see it.”
+
 `<path>` is the item's `path`. Running `sediment read <link>` again gives the
 same first 128 KB, so the whole page is the file. When the page has no text,
 tell the person too, so they know only its link went in.
 
-`pi-shelf/shelf.js` (`leadIn`) and `template/picker.py` (`lead_in`) build this
-lead-in, word for word.
+`pi-shelf/shelf.js` (`leadIn`, `savedText`) and `template/picker.py` (`lead_in`,
+`saved_text`) build all of this, word for word.
 
 ## Start from the template
 
@@ -208,6 +226,11 @@ A test may rely on `python3` and `node`, and nothing else. CI sets up both
 scenario. Write the test against their standard libraries: no packages to
 install, no build step, no other tool. The integration itself may need more,
 in its app; its test can't.
+
+Some calls have more than one fixture: the same read of a page someone
+changed, or one that didn't finish opening. The fake gives the plain one,
+`read`. To get another, set `SEDIMENT_KIT_FIXTURE` to its name in your test,
+such as `read-shown`.
 
 The fake writes each call it answers as one JSON line to the file named in
 `SEDIMENT_KIT_LOG`:

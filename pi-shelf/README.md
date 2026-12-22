@@ -1,8 +1,8 @@
 # Shelf picker for Pi
 
 Type `/shelf` and some words in [Pi](https://pi.dev), pick a page from your
-Sediment shelf in Pi's own list, and the page's text goes into your prompt.
-You add your question and send it.
+Sediment shelf in Pi's own list, and the page goes into your prompt as you see
+it, with what you ticked, typed or chose. You add your question and send it.
 
 You need Sediment on the same Mac, with its `sediment` command linked
 (Sediment's Settings ▸ Terminal), and Pi. It was tried on Pi 1.8.0.
@@ -41,11 +41,19 @@ the cursor at the end for your question:
 ```
 A page from my Sediment shelf: “Quarterly report”
 Link: sediment://a/7647gzhgvc95d97z0c4hx3wvjz
-The page's full text follows.
+The page as I see it follows, with what's ticked, typed or chosen in it.
 
-Quarterly numbers by region: the north is up and the south is flat.
+Quarterly numbers by region: the north is up and the south is flat. Region [North]
+
+What the page saved on 2026-12-01 at 09:00 UTC:
+{"region":"\"north\""}
 ```
- A long page's text shows as one
+
+The last two lines are there only when the page saved something. They keep the
+names it saves under, for an agent that changes its code. A Sediment older than
+0.61.0 gives the text in the page's file, without what you ticked.
+
+A long page's text shows as one
 line, such as `[paste #1 +312 lines]`, and goes in whole when you send. Press
 Escape in the list to leave the prompt empty.
 
@@ -80,6 +88,7 @@ stays as it was, except where the table says otherwise.
 | The command and the app are different versions | Sediment's own line, which says how to link the command again. |
 | Nothing matches | Nothing on your shelf matches. Try other words. |
 | Your words start with `#` | Words starting # find tags, not pages. Search with other words. |
+| Sediment can't show the page: it doesn't finish opening in 5 seconds, or what it saved can't be read on this Mac | The text in its file goes in the prompt, with a line that says what's left out, and you see: it is in the prompt without what's ticked, typed or chosen in it. |
 | The page isn't downloaded on this Mac | Its link alone goes in the prompt, with a line that says why, and you see: it isn't downloaded on this Mac yet, so only its link is in the prompt. Open it in Sediment to download it. |
 | The page has no text on this Mac | Its link alone goes in the prompt, with a line that says why, and you see: it has no text on this Mac, so only its link is in the prompt. |
 | The page moved to the Archive or the Trash after the list showed it | Sediment's own line, which says where it went. |

@@ -9,10 +9,13 @@ integration contract (contract/README.md). Python 3's standard library only.
 Every condition a person can meet ends in one plain line and exit code 0.
 """
 import json
+import re
 import subprocess
 import sys
 
 NEEDS = {"search", "read"}
+SHOWN = "read_shown"  # read also gives the page as the person sees it, and what it saved
+MARKS = "what's ticked, typed or chosen"
 
 
 class Stop(Exception):
@@ -51,15 +54,17 @@ def sediment(*args):
 
 
 def check_capabilities():
-    """The capability check: features, not the contract's number."""
+    """The capability check: features, not the contract's number. Returns them."""
     try:
         reply = sediment("--version")
     except NotInstalled:
         raise
     except Stop:
         reply = None
-    if not isinstance(reply, dict) or not NEEDS <= set(reply.get("features") or []):
+    features = set(reply.get("features") or []) if isinstance(reply, dict) else set()
+    if not NEEDS <= features:
         raise Stop("This Sediment is older than this picker needs. Update Sediment, then try again.")
+    return features
 
 
 def rows_for(words):
@@ -96,26 +101,54 @@ NO_TEXT = {
 }
 
 
-def lead_in(item, text):
+def lead_in(item, text, shown=False, left_out=False):
     """The title, the link, and a line that says plainly what follows, so the
     agent reads the page as the page, not as a quote (CONTRIBUTING.md)."""
     if text.get("content") is None:
         says = NO_TEXT.get(text.get("unavailable"), "The page's text isn't on this Mac.") + " Only the link is here."
+    elif shown and text.get("truncated"):
+        says = (f"The first part of the page as I see it follows, with {MARKS} in it. It stops at 128 KB; "
+                f"the whole page is the file at {item['path']}, without {MARKS}.")
+    elif shown:
+        says = f"The page as I see it follows, with {MARKS} in it."
     elif text.get("truncated"):
         says = ("The first part of the page's text follows. It stops at 128 KB; "
                 f"the whole page is the file at {item['path']}.")
     else:
         says = "The page's full text follows."
+    if left_out:
+        says += f" It leaves out {MARKS} in the page: Sediment couldn't show it as I see it."
     return f"A page from my Sediment shelf: “{item['title']}”\nLink: {item['link']}\n{says}"
 
 
-def read(row):
-    """The picked page, ready for the conversation: the lead-in, then its text if it has any."""
-    reply = sediment("read", row["link"])
+def saved_text(saved):
+    """What the page saved: when, then the items as JSON. "" when it saved nothing.
+    The page wrote them, so a control character JSON lets through is escaped too."""
+    at = saved.get("saved_at")
+    if not at:
+        return ""
+    when = f"What the page saved on {at[:10]} at {at[11:16]} UTC"
+    if not saved.get("items"):
+        return f"{when} is over 128 KB, too large to show here." if saved.get("truncated") else ""
+    items = json.dumps(saved["items"], ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return f"{when}:\n" + re.sub(r"[\x7f-\x9f]", lambda found: f"\\u00{ord(found[0]):x}", items)
+
+
+def page(reply, shows):
+    """The picked page, ready for the conversation: the lead-in, its text if it
+    has any, then what it saved. `shows`: this Sediment has read_shown."""
     item, text = reply["item"], reply.get("text") or {}
+    # The page as the person sees it, where Sediment could show it; else the
+    # file's text. A page drawn on a canvas shows no text, so the file's stands.
+    as_shown = (reply.get("shown") or {}) if shows else {}
+    shown = bool((as_shown.get("content") or "").strip())
+    if shown:
+        text = as_shown
     if text.get("content") is None:
         return lead_in(item, text)
-    return f"{lead_in(item, text)}\n\n{text['content']}"
+    left_out = not shown and bool(as_shown.get("unavailable"))
+    saved = saved_text(reply.get("saved") or {}) if shows else ""
+    return "\n\n".join(part for part in (lead_in(item, text, shown, left_out), text["content"], saved) if part)
 
 
 def hand_to_conversation(text):
@@ -130,12 +163,13 @@ def main(argv):
         pick = argv[at + 1] if at + 1 < len(argv) else ""
         argv = argv[:at] + argv[at + 2:]
     try:
-        check_capabilities()
+        features = check_capabilities()
         rows = rows_for(argv)
         if not rows:
             raise Stop("Nothing on your shelf matches. Try other words.")
         show(rows)
-        hand_to_conversation(read(choose(rows, pick)))
+        reply = sediment("read", choose(rows, pick)["link"])
+        hand_to_conversation(page(reply, SHOWN in features))
     except Stop as stop:
         print(stop)
     return 0
