@@ -18,7 +18,8 @@
       "versions",
       "collections",
       "search_shelf_first",
-      "read_archived"
+      "read_archived",
+      "read_shown"
     ],
     "version" : "0.53.0"
   }

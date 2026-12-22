@@ -28,7 +28,14 @@
       "title" : "Weekly notes"
     },
     "ok" : true,
+    "saved" : {
+      "items" : null
+    },
     "schema_version" : 1,
+    "shown" : {
+      "content" : "Notes from the weekly meeting: the quarterly report is due Friday.",
+      "truncated" : false
+    },
     "text" : {
       "content" : "Notes from the weekly meeting: the quarterly report is due Friday.",
       "truncated" : false

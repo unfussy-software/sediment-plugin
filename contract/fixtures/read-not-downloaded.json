@@ -28,7 +28,15 @@
       "title" : "Field notes"
     },
     "ok" : true,
+    "saved" : {
+      "items" : null
+    },
     "schema_version" : 1,
+    "shown" : {
+      "content" : null,
+      "truncated" : false,
+      "unavailable" : "not_downloaded"
+    },
     "text" : {
       "content" : null,
       "truncated" : false,

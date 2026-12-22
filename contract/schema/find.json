@@ -15,7 +15,7 @@
     "applied_flags": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "On a request with --text, --tag or --trash only: the flags this Sediment read."
+      "description": "On a request with --all, --text, --tag or --trash only: the flags this Sediment read."
     },
     "tag": {
       "$ref": "tag.json",
