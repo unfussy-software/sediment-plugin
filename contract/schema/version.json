@@ -20,7 +20,7 @@
     "features": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "The commands of the contract this Sediment offers, such as find, search and read, then what they've learnt since, each <command>_<what>, such as search_shelf_first and read_archived. Check for the ones you need; a feature never leaves."
+      "description": "The commands of the contract this Sediment offers, such as find, search and read, then what they've learnt since, each <command>_<what>, such as search_shelf_first, read_archived and read_shown. Check for the ones you need; a feature never leaves."
     }
   },
   "additionalProperties": true

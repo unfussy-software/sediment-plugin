@@ -29,7 +29,14 @@
       "title" : "Quarterly report"
     },
     "ok" : true,
+    "saved" : {
+      "items" : null
+    },
     "schema_version" : 1,
+    "shown" : {
+      "content" : "Quarterly numbers by region: the north is up and the south is flat.",
+      "truncated" : false
+    },
     "text" : {
       "content" : "Quarterly numbers by region: the north is up and the south is flat.",
       "truncated" : false

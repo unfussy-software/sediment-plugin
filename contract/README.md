@@ -51,7 +51,7 @@ sediment --version --json
 ```
 
 ```json
-{"build":"530","contract":1,"features":["find","search","read","export","versions","collections","search_shelf_first","read_archived"],"version":"0.53.0"}
+{"build":"530","contract":1,"features":["find","search","read","export","versions","collections","search_shelf_first","read_archived","read_shown"],"version":"0.53.0"}
 ```
 
 | Key | Type | Means |
@@ -59,7 +59,7 @@ sediment --version --json
 | `version` | string or null | Sediment’s version. null if the command isn’t inside Sediment. |
 | `build` | string or null | Sediment’s build number. null in the same case. |
 | `contract` | integer | This contract’s version. It’s 1, and it stays 1: the contract only adds. |
-| `features` | array of strings | The commands of this contract that this command has, then what they’ve learnt since: `search_shelf_first` and `read_archived`. |
+| `features` | array of strings | The commands of this contract that this command has, then what they’ve learnt since: `search_shelf_first`, `read_archived` and `read_shown`. |
 
 It works with Sediment quit, because the command answers it alone: it never
 starts Sediment and never reaches it. It takes `--no-launch`, which changes
@@ -73,7 +73,8 @@ nothing here. **This is how you tell “update Sediment” from a failure**:
 
 Check `features` for the command you need, not `contract` for a number, and
 for what you need it to do: `search_shelf_first` before `search
---shelf-first`, `read_archived` before reading an archived artifact.
+--shelf-first`, `read_archived` before reading an archived artifact,
+`read_shown` before reading `shown` and `saved`.
 
 ### When the command and the app differ
 
@@ -116,6 +117,7 @@ are “not JSON”: ask the person to update Sediment.
 | `collections` | 0.60.0 | 0.60.0 |
 | `search_shelf_first` | 0.59.0 | 0.59.0 |
 | `read_archived` | 0.59.0 | 0.59.0; before it, `read` refused an archived artifact |
+| `read_shown` | 0.61.0 | 0.61.0; before it, `read` gave `text` alone |
 
 0.57.0 is the release that added `--version --json`, so every Sediment that
 answers the check in JSON has the first three. Check `features` anyway: a
@@ -123,7 +125,8 @@ later feature joins it, as `export`, `versions` and `collections` did, and a Sed
 before that feature answers the check without it, in the shape of fixture
 `version` with that name missing. A Sediment without `search_shelf_first`
 refuses `--shelf-first` as an unknown option; one without `read_archived`
-refuses an archived artifact with `item_not_found`.
+refuses an archived artifact with `item_not_found`; one without `read_shown`
+answers `read` with `text` alone, so read `text` there.
 
 ## Not starting Sediment
 
@@ -273,14 +276,16 @@ and the Archive as one list.
 sediment read --json [--no-launch] <link, id or path>
 ```
 
-One artifact and its text, for handing a person’s pick to an agent. It takes
+One artifact as the person sees it, with its text, for handing a person’s
+pick to an agent. It takes
 a link, an id or the path of the artifact’s file; a relative path is read
 against your working directory. Each names the same artifact and gives the
 same reply: fixtures `read`, `read-by-id` and `read-by-path`. Anything else
 is refused: use `search` or `find` to turn words into a link.
 
 ```json
-{"item":{ …an artifact… },"ok":true,"schema_version":1,
+{"item":{ …an artifact… },"ok":true,"saved":{"items":null},"schema_version":1,
+ "shown":{"content":"Quarterly numbers by region…","truncated":false},
  "text":{"content":"Quarterly numbers by region…","truncated":false}}
 ```
 
@@ -290,6 +295,36 @@ is refused: use `search` or `find` to turn words into a link.
 | `truncated` | boolean | true when `content` stops short of the artifact’s end, at 128 KB of text. The whole file is at the artifact’s `path`. |
 | `unavailable` | string, only with null `content` | Why there’s no text: `not_downloaded`, the sync provider hasn’t downloaded the file yet, or `missing`, the file is gone. Read a value you don’t know as “no text on this Mac“. |
 
+`shown` is the artifact as the person sees it: Sediment opens it out of
+sight with what it saved, runs its scripts, and takes the text a reader
+sees, in order, with what a form holds written where it stands: a ticked
+box `[x]`, an empty one `[ ]`, a field or a choice in brackets, as
+`[x] Book the venue` or `Growth [6%]`. What the artifact hides is left out,
+but for a folded section, which is in as if open. So `shown` carries what the
+person ticked, typed or chose, and the results the artifact works out from
+them; `text` is the words in the file, the hidden ones too. Fixture
+`read-shown`. A Sediment without `read_shown` in `features` gives neither
+`shown` nor `saved`.
+
+| Key in `shown` | Type | Means |
+|---|---|---|
+| `content` | string or null | The text a reader sees, whitespace collapsed. null when there is none, and `unavailable` says why. |
+| `truncated` | boolean | true when `content` stops short, at 128 KB of text, as `text`’s does. |
+| `unavailable` | string, only with null `content` | `not_downloaded` and `missing`, as `text` gives them; `saved_unreadable`, what the artifact saved can’t be read on this Mac, so it isn’t opened, fixture `read-shown-saved-unreadable`; `unfinished`, the artifact didn’t finish opening in 5 seconds, or couldn’t be opened, fixture `read-shown-unfinished`. Read a value you don’t know as “no shown text”, and use `text`. |
+
+`saved` is what the artifact saved, key for key, as it saved it: the names an
+agent changing the artifact’s code must keep.
+
+| Key in `saved` | Type | Means |
+|---|---|---|
+| `items` | object of strings, or null | Each key the artifact saved, and its value as a string. null when it saved nothing, when it’s too large to carry, or when it can’t be read. |
+| `saved_at` | string, only when it saved something | When it last saved, ISO 8601 in UTC, to the second. |
+| `truncated` | true, only when too large | What it saved is over 128 KB, so `items` is null. The artifact was still opened with it. |
+| `unavailable` | string, only when unreadable | `unreadable`: what it saved is there and can’t be read on this Mac, not yet downloaded or out of reach. Read a value you don’t know the same way. |
+
+Reading changes nothing: what the artifact saved is never written, and it
+doesn’t save anything while Sediment reads it.
+
 It reads the Shelf and the Archive: an archived artifact’s `item` carries
 `archived: true`, fixture `read-archived`. A Sediment without `read_archived`
 in `features` refuses one with `item_not_found`. An artifact in the Trash is
@@ -297,12 +332,14 @@ refused, saying so, fixture `read-trashed`; one still settling is refused
 with `retryable: true`. Nothing is downloaded.
 
 Without `--json` it prints the title, `Path:` and `Link:` lines, a blank line
-and the text: ready to paste into an agent’s message.
+and the text as shown, `text` where there is none, then what the artifact
+saved: ready to paste into an agent’s message.
 
 Schema: `schema/read.json`. Fixtures: `read`, `read-another-artifact`,
 `read-by-id`, `read-by-path`, `read-not-downloaded`, `read-archived`,
 `read-trashed`, `read-not-on-this-shelf`, `read-not-a-reference`,
-`read-sediment-not-running`, `read-older-sediment`.
+`read-sediment-not-running`, `read-older-sediment`, `read-shown`,
+`read-shown-unfinished`, `read-shown-saved-unreadable`.
 
 ### `sediment export`
 
