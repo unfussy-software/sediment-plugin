@@ -10,14 +10,16 @@ You make it work in yours.
 2. It prints numbered rows: title, date and tags.
 3. It reads the row the person picks: `sediment read <link> --json --no-launch`.
 4. It hands the page to the conversation: a lead-in that says what follows,
-   then the text. Here, it prints them.
+   then the page as the person sees it, with what they ticked, typed or chose,
+   then what the page saved. Here, it prints them. When Sediment can't show the
+   page, or is too old to, the text in its file goes in instead.
 
 Before all that, it runs the capability check, `sediment --version --json`.
 When Sediment isn't running, isn't installed or is too old, it says so in one
 plain line.
 
 The lead-in is three lines: the title, the link, and a line that says plainly
-that the page's text follows, so the agent reads it as the page and not as a
+what follows, so the agent reads it as the page and not as a
 quote. `lead_in` in `picker.py` builds it, and CONTRIBUTING.md says why.
 
 ```

@@ -8,6 +8,8 @@
 
 /** The contract's commands this picker needs, from `features`. */
 export const NEEDS = ["search", "read"];
+/** The capability that adds the page as the person sees it, and what it saved, to `read`. */
+const SHOWN = "read_shown";
 
 /** A condition to tell the person in one plain line. */
 export class Stop extends Error {
@@ -60,7 +62,7 @@ export async function sediment(run, args) {
   throw new Stop([error.message, error.hint].filter(Boolean).join(" ") || "Sediment couldn't answer.");
 }
 
-/** The capability check: features, not the contract's number. */
+/** The capability check: features, not the contract's number. Returns them, for read. */
 export async function checkCapabilities(run) {
   let reply;
   try {
@@ -73,6 +75,7 @@ export async function checkCapabilities(run) {
   if (!NEEDS.every((need) => features.includes(need))) {
     throw new Stop("This Sediment is older than /shelf needs. Update Sediment, then try again.");
   }
+  return features;
 }
 
 /** The person's words as `search` takes them: none gives the recent pages. */
@@ -103,17 +106,26 @@ export function label(row, index) {
 }
 
 /**
- * Reads the picked page. Returns { title, link, path, text, truncated, unavailable }:
+ * Reads the picked page: as the person sees it, with what they ticked, typed or
+ * chose, where `features` has read_shown and Sediment could show it; otherwise
+ * the file's text. Returns { title, link, path, text, truncated, shown, leftOut,
+ * saved, unavailable }: `shown` says which text it is, `leftOut` that Sediment
+ * couldn't show the page, and `saved` is what the page saved, ready to print.
  * `text` is null when the page has no text on this Mac, and `unavailable` says why.
  * Throws Stop when Sediment refuses the read.
  */
-export async function read(run, row) {
+export async function read(run, row, features = []) {
   if (!row.link) {
     throw new Stop(`“${row.title}” is still settling. Try again in a moment.`);
   }
   const reply = await sediment(run, ["read", row.link]);
   const item = reply.item || row;
-  const text = reply.text || {};
+  const offered = features.includes(SHOWN);
+  // An app older than its command gives neither key, and a page drawn on a
+  // canvas shows no text: the file's text stands in for both.
+  const asShown = (offered && reply.shown) || {};
+  const shown = typeof asShown.content === "string" && asShown.content.trim() !== "";
+  const text = shown ? asShown : reply.text || {};
   const content = typeof text.content === "string" ? text.content : null;
   return {
     title: item.title,
@@ -121,8 +133,25 @@ export async function read(run, row) {
     path: item.path || row.path,
     text: content,
     truncated: content !== null && text.truncated === true,
+    shown,
+    leftOut: content !== null && !shown && Boolean(asShown.unavailable),
+    saved: content !== null && offered ? savedText(reply.saved) : "",
     unavailable: content === null ? text.unavailable || "unknown" : undefined,
   };
+}
+
+/**
+ * What the page saved, by the names an agent changing its code must keep: a line
+ * saying when, then the items as JSON. "" when it saved nothing. The page wrote
+ * them, so a control character JSON lets through is escaped too.
+ */
+function savedText(saved) {
+  if (!saved || !saved.saved_at) return "";
+  const when = `What the page saved on ${saved.saved_at.slice(0, 10)} at ${saved.saved_at.slice(11, 16)} UTC`;
+  if (!saved.items) return saved.truncated ? `${when} is over 128 KB, too large to show here.` : "";
+  const items = JSON.stringify(Object.fromEntries(Object.entries(saved.items).sort(([a], [b]) => (a < b ? -1 : 1))));
+  const escape = (character) => "\\u00" + character.charCodeAt(0).toString(16);
+  return `${when}:\n${items.replace(/[\x7f-\x9f]/g, escape)}`;
 }
 
 /** Why a page has no text, for the lead-in. A reason this picker doesn't know reads as none. */
@@ -140,16 +169,24 @@ export function leadIn(page) {
   let says;
   if (page.text === null) {
     says = `${NO_TEXT[page.unavailable] || "The page's text isn't on this Mac."} Only the link is here.`;
+  } else if (page.shown) {
+    const marks = "what's ticked, typed or chosen";
+    says = page.truncated
+      ? `The first part of the page as I see it follows, with ${marks} in it. It stops at 128 KB; the whole page is the file at ${page.path}, without ${marks}.`
+      : `The page as I see it follows, with ${marks} in it.`;
   } else if (page.truncated) {
     says = `The first part of the page's text follows. It stops at 128 KB; the whole page is the file at ${page.path}.`;
   } else {
     says = "The page's full text follows.";
   }
+  if (page.leftOut) {
+    says += " It leaves out what's ticked, typed or chosen in the page: Sediment couldn't show it as I see it.";
+  }
   return [`A page from my Sediment shelf: “${page.title}”`, `Link: ${page.link}`, says].join("\n");
 }
 
-/** What goes in the prompt: the lead-in, the page's text if it has any, and room for the question. */
+/** What goes in the prompt: the lead-in, the page's text if it has any, what it saved, and room for the question. */
 export function forPrompt(page) {
   if (page.text === null) return { header: leadIn(page) + "\n\n", body: "", end: "" };
-  return { header: leadIn(page) + "\n\n", body: page.text, end: "\n\n" };
+  return { header: leadIn(page) + "\n\n", body: [page.text, page.saved].filter(Boolean).join("\n\n"), end: "\n\n" };
 }
