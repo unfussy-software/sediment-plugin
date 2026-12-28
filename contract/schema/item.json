@@ -5,7 +5,7 @@
   "type": "object",
   "required": [
     "id", "title", "file_name", "path", "link", "description", "tags", "starred", "archived",
-    "size_bytes", "content_hash", "created_at", "modified_at", "deleted_at"
+    "size_bytes", "content_hash", "created_at", "modified_at", "deleted_at", "last_used_at"
   ],
   "properties": {
     "id": {
@@ -67,6 +67,11 @@
       "type": ["string", "null"],
       "format": "date-time",
       "description": "When it was moved to Trash, or null. No command in this contract returns a trashed artifact."
+    },
+    "last_used_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was last used, on any Mac or iPhone: looked at, added, edited, restored or read by an agent, ISO 8601 in UTC. Never earlier than created_at or modified_at. A reply carries the date before the request it answers. An older Sediment's reply lacks it."
     },
     "matched_in": {
       "type": "string",
